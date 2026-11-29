@@ -11,6 +11,7 @@
 // 브라우저 쪽 검증은 우회할 수 있으므로 저장 직전에 다시 확인한다.
 // ─────────────────────────────────────────────────────────────
 
+import { buildWhere } from './communitySearch.js'
 import { prisma } from './db.js'
 
 // 커뮤니티 — 사용자가 공개한 코스(CoursePost) + 후기(CourseReview) + 추천(CourseLike).
@@ -59,31 +60,7 @@ function parseImages(raw) {
 const iso = (value) => (value instanceof Date ? value.toISOString() : value)
 
 /* ── 목록 ──────────────────────────────────────────────────────────── */
-// 검색 조건을 Prisma where 로 바꾼다. 모든 조건은 AND 로 묶인다.
-// 예산·교통편은 따로 컬럼이 없고 payload(JSON 문자열) 안의 meta 에만 있다. payload 는
-// 항상 JSON.stringify 로 저장돼 공백 없는 `"budget":"보통"` 꼴이므로 그 조각을 contains 로
-// 찾는다 — 컬럼을 새로 만들지 않고도 서버에서 걸러서 total(개수)까지 정확히 맞출 수 있다.
-function buildWhere({ city, theme, q, days, budget, transport, photos }) {
-  const and = []
-  if (city) and.push({ city })
-  if (theme) and.push({ journeyTheme: theme })
-  if (q) {
-    and.push({
-      OR: [
-        { title: { contains: q, mode: 'insensitive' } },
-        { summary: { contains: q, mode: 'insensitive' } },
-        { body: { contains: q, mode: 'insensitive' } },
-        { city: { contains: q, mode: 'insensitive' } },
-      ],
-    })
-  }
-  if (days) and.push({ dayCount: days >= 4 ? { gte: 4 } : days })
-  if (budget) and.push({ payload: { contains: `"budget":${JSON.stringify(budget)}` } })
-  if (transport) and.push({ payload: { contains: `"transport":${JSON.stringify(transport)}` } })
-  if (photos) and.push({ NOT: { images: '[]' } })
-  return and.length ? { AND: and } : undefined
-}
-
+// 검색 조건 → Prisma where 변환은 communitySearch.js 의 buildWhere 에 있다.
 export async function listPosts({
   city = '', theme = '', q = '', days = 0, budget = '', transport = '', photos = false,
   sort = 'recent', viewerId = null, limit = 60,

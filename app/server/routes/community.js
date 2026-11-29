@@ -18,6 +18,7 @@ import {
 } from '../communityStore.js'
 import { communityPhotoLimits, uploadCommunityPhotos } from '../communityStorage.js'
 import { parseCoursePayload } from '../coursePayload.js'
+import { parseListQuery } from '../communitySearch.js'
 
 export const router = express.Router()
 
@@ -29,24 +30,8 @@ const upload = multer({
 // 공유된 코스 목록.
 // ?city=제주 &theme=sns &q=야경 &days=2 &budget=보통 &transport=도보 &photos=1 &sort=recent|likes|rating
 router.get('/api/community', optionalAuth, async (req, res) => {
-  const {
-    city = '', theme = '', q = '', days = '', budget = '', transport = '', photos = '',
-    sort = 'recent', limit = '60',
-  } = req.query || {}
-  const dayCount = Number.parseInt(days, 10)
   try {
-    const { posts, total } = await listPosts({
-      city: String(city).trim(),
-      theme: String(theme).trim(),
-      q: String(q).trim().slice(0, 40),
-      days: Number.isFinite(dayCount) && dayCount > 0 ? dayCount : 0,
-      budget: String(budget).trim(),
-      transport: String(transport).trim(),
-      photos: photos === '1' || photos === 'true',
-      sort: String(sort),
-      viewerId: req.userId,
-      limit: Number(limit),
-    })
+    const { posts, total } = await listPosts({ ...parseListQuery(req.query || {}), viewerId: req.userId })
     return res.json({ posts, total })
   } catch (error) {
     return res.status(500).json({ message: error.message || '커뮤니티 글을 불러오지 못했어요.' })

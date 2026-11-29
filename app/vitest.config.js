@@ -3,7 +3,8 @@
 //
 // vite.config.js 를 일부러 따로 뒀다. 거기엔 개발 서버에 Express(+Prisma)를 얹는
 // 플러그인이 있는데, Vitest 가 그 설정을 읽으면 테스트마다 서버 코드가 딸려 올라온다.
-// 지금 테스트 대상은 src/lib 와 server 의 순수 함수뿐이라 DB·네트워크가 필요 없다.
+// 테스트는 src/lib·server 의 순수 함수와, Express 로 띄운 커뮤니티 라우트(DB·Supabase 는
+// vi.mock 으로 대체)다. 실제 DB·외부 네트워크는 쓰지 않는다.
 // ─────────────────────────────────────────────────────────────
 
 import { defineConfig } from 'vitest/config'
