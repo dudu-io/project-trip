@@ -1,0 +1,85 @@
+/* ─────────────────────────────────────────────────────────────
+   13-responsive-layout.css — 좁은 데스크톱·태블릿 폭에서의 레이아웃 보정
+   (상단바 줄바꿈, 홈 양옆 소품 폭, 히어로 제목 크기)
+   ───────────────────────────────────────────────────────────── */
+
+/* ── 반응형 2차 보정 (스크린샷 QA 반영) ──────────────────────────────── */
+
+/* 내비: 데스크톱에선 한 줄 유지. 폭이 빠듯하면 gap·글자만 줄이고,
+   진짜 좁을 때(≤900px)만 줄바꿈 허용. */
+.nav-links {
+  flex-wrap: nowrap;
+  gap: clamp(10px, 1.5vw, 28px);
+}
+.nav-links button {
+  font-size: clamp(15px, 1.15vw, 19px);
+}
+@media (max-width: 900px) {
+  .nav-links {
+    flex-wrap: wrap;
+  }
+}
+
+/* 좌우 소품 배경(.edge-bg): 예전 폭 계산은 1140px 짜리 판 기준이라
+   홈(820px 다이어리 페이지)에선 소품이 본문 위로 121px씩 덮였다.
+   실제 한쪽 여백( 50vw - 410 )에 맞춰 좁히고, 과한 하한(340px)을 없앤다. */
+.edge-bg {
+  width: clamp(0px, calc(50vw - 432px), 460px);
+}
+@media (max-width: 1160px) {
+  .edge-bg {
+    width: clamp(0px, calc(50vw - 432px), 300px);
+  }
+}
+
+/* ── 반응형 3차 보정 ────────────────────────────────────────────────── */
+
+/* 브랜드 "발길따라" 가 좁은 데스크톱에서 두 줄로 쪼개지던 것 방지 */
+.brand,
+.brand > span {
+  white-space: nowrap;
+}
+.topbar {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+.top-actions {
+  flex-wrap: nowrap;
+}
+
+/* 소품 배경을 본문(다이어리 페이지)에서 조금 더 떼고, 안쪽 가장자리를 더 부드럽게.
+   폭은 cover 의 배율이기도 하다 — 상한이 460px 이면 큰 모니터에서 소품이 본문(820px 고정)보다
+   훨씬 커져 비율이 무너지므로 340px 에서 멈춘다(노트북 1536px 에서 이미 ~318px). */
+.edge-bg {
+  width: clamp(0px, calc(50vw - 450px), 340px);
+}
+@media (max-width: 1160px) {
+  .edge-bg {
+    width: clamp(0px, calc(50vw - 450px), 280px);
+  }
+}
+.edge-bg-left {
+  -webkit-mask-image: linear-gradient(to right, #000 80%, transparent 100%);
+  mask-image: linear-gradient(to right, #000 80%, transparent 100%);
+}
+.edge-bg-right {
+  -webkit-mask-image: linear-gradient(to left, #000 80%, transparent 100%);
+  mask-image: linear-gradient(to left, #000 80%, transparent 100%);
+}
+
+/* 콘텐츠가 짧아 화면 아래가 휑하던 것: 상단바 아래 영역을 채우고 세로 가운데 정렬 */
+.sketch-home {
+  min-height: calc(100dvh - 76px);
+  align-content: center;
+}
+@media (max-width: 640px) {
+  .sketch-home {
+    min-height: auto;
+    align-content: start;
+  }
+}
+
+/* 데스크톱에서 히어로 제목(48px)이 820px 다이어리 페이지 밖으로 삐져나오던 것:
+   페이지 폭에 맞게 상한을 낮춘다. (모바일 클램프는 @media(≤640) 가 따로 처리) */
+.diary-title {
+  font-size: clamp(24px, 2.9vw, 39px);
+}

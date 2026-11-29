@@ -1,95 +1,6 @@
 /* ─────────────────────────────────────────────────────────────
-   09-global-patches.css — 화면 여러 개에 걸친 나중 패치 모음
-   (헤드라인 폰트 통일, 브랜드 마크, 발자국 커서, 코스 갤러리 카드 리디자인)
-   (index.css 에서 쪼갠 파일. 원래 index.css 7590~7865번째 줄이었다.
-   특정 화면 하나에 속한 내용이 아니라 이름을 'global-patches'로 뒀다.)
+   10-stop-gallery.css — 코스 화면 "오늘 방문할 장소" 갤러리 카드
    ───────────────────────────────────────────────────────────── */
-
-/* ═══════════════════════════════════════════════════════════════════════
-   포인트 헤드라인 폰트 통일 — 그리운X한글 제옹체
-   사이트 전체의 주요 제목(h1/h2/h3 헤드라인)에 손글씨 포인트 폰트를 적용.
-   Gaegu·Jua·Nanum Pen Script 로 흩어져 있던 손글씨 계열을 전부 이 폰트
-   하나로 통일했다(각 화면 CSS의 버튼·라벨 등도 마찬가지). 순수 문단
-   텍스트만 가독성을 위해 본문 폰트(Pretendard)를 그대로 쓴다.
-   ═══════════════════════════════════════════════════════════════════════ */
-.diary-title,
-.diary-h2,
-.hero-panel h1,
-.course-header h1,
-.course-title-row h1,
-.map-toolbar h2,
-.timeline h2,
-.score-card h2,
-.detail-card h2,
-.detail-title h3,
-.signup-card h1,
-.dest-header h1,
-.dest-section-title,
-.date-weather-panel h2,
-.schedule-head h2,
-.sch-day h3,
-.travel-paper h1,
-.route-paper h2 {
-  font-family: GriunJeong, sans-serif;
-}
-
-/* 브랜드 로고 마크 — "발길따라": 점선 자취 + 도착 핀 */
-.brand-mark {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  flex: 0 0 auto;
-  border: 2px solid var(--amber-dark);
-  border-radius: 50%;
-  background: #fff9eb;
-  box-shadow: 2px 3px 0 rgba(78, 51, 26, 0.14);
-  color: var(--amber-dark);
-  font-size: 0;
-}
-.brand-mark::before,
-.brand-mark::after {
-  content: none;
-}
-.brand-mark svg {
-  width: 26px;
-  height: 26px;
-  display: block;
-}
-
-/* 상단바 좌우 여백(--gutter): 화면 폭이 달라도 본문 제목(1100px 중앙 열)과 같은 선에 서고,
-   좌우가 대칭이다. 양옆 소품(.edge-bg)이 있는 홈에서만 소품 폭(50vw - 450px)만큼 안쪽에 둔다.
-   퍼센트는 쓰는 자리(상단바·fixed 팝오버)의 폭 기준으로 풀리므로 스크롤바 폭에도 어긋나지 않는다. */
-.app {
-  --gutter: max(18px, calc(50% - 550px));
-}
-.app:has(.edge-bg) {
-  --gutter: max(18px, calc(50% - 450px));
-}
-.topbar {
-  padding-inline: var(--gutter);
-}
-
-/* 브랜드 로고 이미지 — 사용자 제공 "발길따라" 원형 로고 */
-.brand-logo {
-  display: block;
-  width: 60px;
-  height: 60px;
-  flex: 0 0 auto;
-  object-fit: contain;
-}
-
-.diary-today-retry {
-  border: 0;
-  background: none;
-  padding: 0 2px;
-  color: var(--amber-dark);
-  font: inherit;
-  font-weight: 700;
-  text-decoration: underline;
-  cursor: pointer;
-}
 
 /* ============================================================
    여행 코스 화면 리디자인: 지도 밑 "오늘 방문할 장소" 갤러리 +
@@ -232,5 +143,3 @@
   font-size: 20px;
   font-weight: 700;
 }
-
-/* --- 여행 일정 미리보기 (오른쪽 패널) --- */

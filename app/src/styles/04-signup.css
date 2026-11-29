@@ -64,7 +64,7 @@
   grid-column: 1 / -1;
 }
 
-/* 입력창 공통 외형(07-shared-overrides.css)과 같은 값. type 속성이 없는 text 입력과 select 는
+/* 입력창 공통 외형(07-common-components.css)과 같은 값. type 속성이 없는 text 입력과 select 는
    그쪽 규칙(input[type="…"])에 안 걸려서 여기서 맞춰야 필드마다 모양이 같다. */
 .signup-form input,
 .signup-form select {
@@ -504,7 +504,7 @@
 }
 .course-actions button,
 /* 회원가입 제출 버튼: 주요 버튼 외형(08-home.css 의 .diary-start 묶음)과 같은 값. 로그인 팝오버 버튼은
-   13-responsive-fixes.css 가 따로 정한다. */
+   14-login-panel.css 가 따로 정한다. */
 .signup-submit {
   border: 1.5px solid #bd6d22;
   border-radius: 999px;

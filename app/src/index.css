@@ -11,9 +11,9 @@
    이기므로, 이 순서를 바꾸면 화면이 달라질 수 있다. 순서를 바꾸지 말 것.
 
    각 파일 상단 주석에 "원래 index.css 몇 번째 줄이었는지"를 적어 뒀다.
-   이름이 화면과 딱 안 맞는 파일(03-course-map, 09-global-patches)이 있는데,
-   예전 파일 안에서 그 내용이 물리적으로 그 자리에 끼어 있었기 때문이다 —
-   자세한 사정은 각 파일 상단 주석 참고. 코스 상세(Tailwind, tw- 접두사) 는
+   07(공통 컴포넌트)·09(브랜드·헤드라인)·13(반응형 레이아웃)은 여러 화면에 걸친
+   규칙이라 화면 파일과 따로 두고, 앞 파일들을 덮는 순서 그대로 그 자리에 둔다.
+   14(로그인 팝오버)는 01-auth.css 의 예전 규칙을 덮으므로 반드시 맨 마지막이다. 코스 상세(Tailwind, tw- 접두사) 는
    이 파일들과 별개로 완전히 분리돼 있다(00-base.css 맨 위 참고).
    ════════════════════════════════════════════════════════════════════════ */
 
@@ -24,9 +24,11 @@
 @import './styles/04-signup.css';
 @import './styles/05-origin-dates.css';
 @import './styles/06-theme-budget.css';
-@import './styles/07-shared-overrides.css';
+@import './styles/07-common-components.css';
 @import './styles/08-home.css';
-@import './styles/09-global-patches.css';
-@import './styles/10-trip-preview.css';
+@import './styles/09-brand-typography.css';
+@import './styles/10-stop-gallery.css';
+@import './styles/11-trip-preview.css';
 @import './styles/12-mytrips.css';
-@import './styles/13-responsive-fixes.css';
+@import './styles/13-responsive-layout.css';
+@import './styles/14-login-panel.css';
