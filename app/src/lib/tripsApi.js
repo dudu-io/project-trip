@@ -4,7 +4,7 @@
 // 코스 하나를 payload(JSON) 통째로 저장한다. 장소 단위 레코드가 아니라
 // 코스 전체가 한 덩어리다 — 이 선택의 장단점은 ROADMAP.md 에 적어 두었다.
 //
-// 쓰는 곳: MyTripsScreen · CourseDetail (저장 버튼)
+// 쓰는 곳: MyTripsScreen · hooks/useCourseActions.js (코스 화면 저장 버튼)
 // ─────────────────────────────────────────────────────────────
 
 // "내 여행" — 로그인 사용자가 저장한 여행 동선 API. 모든 요청에 Supabase 액세스 토큰을 함께 보낸다.

@@ -15,7 +15,7 @@
 // 직접 보관하고(markersRef·polylinesRef), 다시 그리기 전에 손으로 지운다
 // (clearMapItems). 이걸 빼먹으면 이전 선이 지도에 그대로 남는다.
 //
-// 쓰는 곳: App.jsx · CourseDetail (코스 화면의 지도 영역)
+// 쓰는 곳: screens/CourseScreen.jsx (CourseDetail 의 지도 영역에 끼워 넣는다)
 // ─────────────────────────────────────────────────────────────
 
 import { useEffect, useMemo, useRef, useState } from 'react'
