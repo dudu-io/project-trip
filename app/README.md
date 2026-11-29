@@ -1,5 +1,8 @@
 # 발길따라
 
+[![CI](https://github.com/dudu-io/project-trip/actions/workflows/ci.yml/badge.svg)](https://github.com/dudu-io/project-trip/actions/workflows/ci.yml)
+<!-- 배포 주소가 정해지면 여기에: **데모** — https://<배포 주소> -->
+
 > 조건만 고르면 국내 여행 하루 코스가 시간표까지 완성되는 웹 앱.
 > 여행지·테마·예산·교통편·날짜를 고르면, 실제 장소 데이터와 날씨·영업시간·이동거리를
 > 반영해 오전·점심·오후·저녁 네 개 시간대의 코스를 만들고 지도에 동선을 그려 준다.
@@ -260,7 +263,8 @@ erDiagram
 | 인증 | Supabase Auth | 이메일 + 카카오·구글 OAuth를 직접 구현하지 않고 확보 |
 | LLM | Gemini (`@google/genai`) | 구조화 출력(`responseSchema`) 지원 + 무료 티어 |
 | 린트 | ESLint 10 (flat config) | 현재 경고 0 |
-| 테스트 | Vitest | 코스 생성·시간표·동선 계산·지역 필터·휴무일 해석·일정 검사의 순수 함수 110개. `vite.config.js` 의 Express 플러그인이 딸려 오지 않게 설정을 분리 |
+| 테스트 | Vitest | 139개. 코스 생성·시간표·동선 계산·지역 필터·휴무일 해석·일정 검사·커뮤니티 검색 조건의 순수 함수 + 커뮤니티 API 라우트(실제 Express 를 띄우고 DB·Supabase 만 대체). `vite.config.js` 의 Express 플러그인이 딸려 오지 않게 설정을 분리 |
+| CI | GitHub Actions | 푸시·PR 마다 린트 · 테스트 · 프로덕션 빌드 ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) |
 
 **Tailwind를 전면 도입하지 않은 이유** — 기존 화면은 전부 손으로 쓴 CSS(`src/styles/` 아래 화면별 파일)로 스타일링돼 있었고,
 Tailwind는 나중에 만든 "코스 상세" 화면 하나에만 필요했다. 전역 도입은 기존 화면을 깨뜨리므로
@@ -344,7 +348,8 @@ http://localhost:5173 으로 접속한다. 포트는 5173으로 고정돼 있다
   지도와 로그인이 동작한다.
 
 **배포 환경의 한계** — ODsay 서버 키는 등록한 IP에서만 동작하는데 Vercel 함수는 IP가
-고정되지 않아 대중교통 경로가 실패한다. 커뮤니티 사진은 Vercel 요청 한도(4.5MB) 때문에
+고정되지 않아 대중교통 경로를 받지 못한다. 이때 앱은 멈추지 않고 지도에 예상 직선 동선(점선)과
+추정 이동시간을 대신 보여 준다. 커뮤니티 사진은 Vercel 요청 한도(4.5MB) 때문에
 큰 원본 사진 업로드가 실패할 수 있다.
 
 ## 프로젝트 구조
@@ -352,23 +357,26 @@ http://localhost:5173 으로 접속한다. 포트는 5173으로 고정돼 있다
 ```
 app/
 ├─ src/
-│  ├─ App.jsx              화면 전환 · 여행 조건 전역 상태
+│  ├─ App.jsx              상태를 모아 각 화면에 나눠 주는 루트 (로직은 hooks/ 에)
 │  ├─ screens/             조건 선택(출발지·날짜·테마·예산·필수방문) · 코스 · 내 여행 · 커뮤니티
-│  ├─ components/          지도 · 홈 · 발자국 애니메이션 · 아이콘
-│  ├─ hooks/               useAuth · useTripPlan · useCourseBuilder · useCityPool · useTripForecast · useCityHighlights
+│  ├─ components/          상단바 · 로그인 창 · 지도 · 홈 · 발자국 애니메이션 · 아이콘
+│  ├─ hooks/               화면 전환(useScreenNavigation) · 여행 조건(useTripPlan) · 코스 생성(useCourseBuilder)
+│  │                       타임라인 편집(useTimelineEditor) · 공유·저장(useCourseActions) · 새로고침 복원 등
 │  ├─ lib/
 │  │  ├─ course.js         조건·맥락 스코어링 + 슬롯 배치  ← 코스 생성의 핵심
 │  │  ├─ geo.js            동선 최적화 (최근접이웃 + 2-opt)
 │  │  ├─ schedule.js       체류·이동시간 누적 → 도착 시각
 │  │  ├─ openingHours.js   휴무일·영업시간 판정
 │  │  ├─ cost.js           예산 등급 보정
+│  │  ├─ courseExport.js   공유 텍스트 · 저장 payload 만들기
 │  │  └─ api*.js           백엔드 · Supabase 통신
-│  ├─ styles/              화면별 CSS (index.css 는 순서대로 @import 만 한다)
+│  ├─ styles/              화면별 CSS 00~14 (index.css 는 순서대로 @import 만 한다)
 │  └─ data/                여행지 40곳 · 테마·예산·교통 옵션
 ├─ server/
 │  ├─ app.js               Express 앱 조립 + 미들웨어, routes/ 에 도메인별 라우트
 │  ├─ routes/              profile · trips · community · directions · coursePool · misc
 │  ├─ authMiddleware.js    Supabase 액세스 토큰 검증
+│  ├─ communitySearch.js   커뮤니티 조건 검색 → Prisma where
 │  ├─ placeCache.js        stale-while-revalidate 캐시
 │  ├─ placeEnrich.js       Gemini 구조화 출력
 │  ├─ tourApi.js / kakaoLocal.js / googlePlaces.js / odsay.js / ors.js / weather.js / naverTrend.js
@@ -397,7 +405,7 @@ app/
 |---|---|---|
 | 코스 편집 결과가 서버에 없다 | 브라우저 로컬 스냅샷으로 새로고침만 견딘다. 기기를 바꾸면 사라진다 | 서버 저장으로 승격 (ROADMAP 0단계) |
 | 레이트 리밋이 서버 한 대 기준이다 | `/api` 전체 IP당 분당 200회, Gemini 를 쓰는 `/api/course-pool` 은 분당 10회. 카운터가 메모리라 서버를 여러 대로 늘리면 각자 센다 | 서버를 늘리게 되면 Redis 저장소로 교체 |
-| 테스트가 순수 함수에만 있다 | `src/lib` 와 서버 지역 필터 외에 서버 라우트·React 화면·DB 조회(`communityStore` 의 검색 조건 등)는 테스트가 없다 | 서버 쪽 `buildWhere` 분리 후 테스트, 화면은 컴포넌트 테스트 |
+| 화면 테스트가 없다 | 순수 함수와 커뮤니티 API 라우트는 테스트가 있지만, React 화면과 나머지 라우트(내 여행·장소 풀)는 없다. 화면 리팩터링은 Playwright 스크린샷 비교로 직접 확인했다 | 코스 화면부터 컴포넌트 테스트, 나머지 라우트도 같은 방식으로 |
 | 동선 최적화가 직선거리 기준 | 하루 4~8곳 규모에서는 충분 | 자차 모드는 이미 실측 경로로 보정 |
 
 ---

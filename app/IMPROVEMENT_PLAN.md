@@ -1,4 +1,18 @@
-# 발길따라(balgil-ttara) 개선 계획 (재진단 — 2026-09-27)
+# 발길따라(balgil-ttara) 개선 계획 (재진단 — 2026-09-27, 갱신 — 2026-11-29)
+
+## 2026-11-29 정리
+
+- **프로젝트 폴더 이름 `react project2/` → `app/`**: 공백 때문에 Vercel 함수 경로를 우회하던 설정과 설명을 함께 정리.
+- **`App.jsx` 964줄 → 약 600줄**: 화면 전환(`hooks/useScreenNavigation`), 타임라인 편집(`hooks/useTimelineEditor`),
+  공유·저장(`hooks/useCourseActions` + 순수 함수 `lib/courseExport`), 새로고침 복원(`hooks/useTripSessionSync`),
+  상단바(`components/TopBar`), 로그인 창(`components/LoginPanel`), 코스 화면(`screens/CourseScreen`)으로 분리.
+  동작이 바뀌지 않았는지는 Playwright 로 주요 화면 스크린샷과 편집 후 로컬 스냅샷을 전후 비교해 확인했다.
+- **CSS 파일 이름 정리**: `07-shared-overrides` · `09-global-patches` · `13-responsive-fixes` 처럼 "덧댄 흔적"으로 읽히던
+  이름을 내용대로 바꾸고, 여러 주제가 섞인 파일은 순서를 그대로 둔 채 나눴다(00~14). 빌드된 CSS 가 바이트 단위로 같다.
+- **CI 추가**: GitHub Actions 에서 푸시·PR 마다 린트 · 테스트 · 빌드.
+- **서버 테스트 추가**: 커뮤니티 검색 조건(`server/communitySearch.js`)을 떼어 내 테스트하고, 커뮤니티 라우트를 실제 Express 로
+  띄워 인증·검증·에러 응답을 확인하는 테스트를 붙였다. 테스트 115개 → 139개.
+
 
 기존 계획 문서가 지금 코드 상태와 크게 어긋나 있었습니다(예: 이미 삭제된 `authStore.js`/자체 JWT 인증을 여전히 "구현됨"으로 적어 둠). 코드 기준으로 처음부터 다시 훑어서 새로 정리했습니다.
 
@@ -6,7 +20,7 @@
 
 **이번 정리 세션에서 새로 끝난 것**
 - **`index.css` 분리**: 9,596줄 → 32줄(순서대로 @import만 함). 실제 내용은 `src/styles/` 아래 화면별 14개 파일로 나눔.
-- **죽은 CSS 제거**: 위 분리 과정에서 발견 — `.schedule`/`.sch-*`(옛 타임라인), 카메라·캐리어·폴라로이드 등 홈 화면 옛 손그림 소품 일러스트, 옛 필수방문 화면 스타일 등 2,000줄 이상이 실제로 어떤 JSX에서도 안 쓰이는 죽은 CSS였음. `07-course-timeline.css`(2,641줄)는 실제로 살아있던 부분만 남겨 `07-shared-overrides.css`(390줄)로 교체.
+- **죽은 CSS 제거**: 위 분리 과정에서 발견 — `.schedule`/`.sch-*`(옛 타임라인), 카메라·캐리어·폴라로이드 등 홈 화면 옛 손그림 소품 일러스트, 옛 필수방문 화면 스타일 등 2,000줄 이상이 실제로 어떤 JSX에서도 안 쓰이는 죽은 CSS였음. `07-course-timeline.css`(2,641줄)는 실제로 살아있던 부분만 남겨 `07-shared-overrides.css`(390줄, 지금은 `07-common-components.css`)로 교체.
 - **죽은 JS 컴포넌트 제거**: `ScheduleTimeline.jsx`·`SlotAdder.jsx`·`PlaceDetailModal.jsx`·`MapMarks.jsx`·`lib/ids.js`·`hooks/useNearbyParking.js` — 전부 App.jsx에 import만 되고 실제 렌더링은 안 되던 옛 코스 편집 시스템(지금은 `CourseDetail.jsx`로 교체됨). 딸려 있던 서버 라우트(`/api/parking`)와 함수도 함께 제거.
 - **`App.jsx` 구조 분리**: 1,124줄 → 964줄. 코스 생성 파이프라인을 `hooks/useCourseBuilder.js`로 분리(장소 풀 조회 → buildCourse → 화면용 데이터 변환).
 - **`server/app.js` 라우트 분리**: 929줄 → 71줄. 인증 미들웨어는 `server/authMiddleware.js`로, 라우트는 `server/routes/`에 도메인별(profile·trips·community·directions·coursePool·misc)로 분리.
@@ -22,12 +36,10 @@
 
 ## 지금 진짜 남은 문제 (우선순위별)
 
-### 1순위 — 테스트 0개
+### 1순위 — 테스트 0개 (해결됨)
 
-Vitest 등 테스트 프레임워크가 아예 없습니다. 순수 함수부터 우선순위로 추가하는 걸 추천합니다:
-
-- 프런트: `lib/course.js`, `lib/datetime.js`, `lib/geo.js`, `lib/travelTime.js`, `lib/schedule.js`
-- 서버: `server/communityStore.js`의 별점 계산 로직처럼 순수 함수로 분리 가능한 부분
+이 진단 이후 Vitest 를 도입했다. 지금은 `src/lib` 순수 함수, 서버 순수 함수, 커뮤니티 API 라우트에 테스트가 있다.
+남은 빈 곳은 React 화면 컴포넌트와 커뮤니티 외 라우트(내 여행·장소 풀)다.
 
 ### 2순위 — 로컬 디스크의 디자인 원본 용량
 
@@ -47,9 +59,8 @@ Vitest 등 테스트 프레임워크가 아예 없습니다. 순수 함수부터
 
 ## 실행 순서 제안
 
-1. **(여유 될 때)** 1순위 — 순수 함수 유닛 테스트 추가
+1. ~~1순위 — 순수 함수 유닛 테스트 추가~~ (완료)
 2. **(5분, 하고 싶으면)** 2순위 — 로컬 디스크에서 안 쓰는 디자인 원본 정리 (레포엔 영향 없음)
 3. **(수시로)** 3순위 — 콘솔에서 직접 확인해야 하는 항목들 점검
 4. **(스케일 아웃 시점에)** 4순위
 
-원하시면 1순위(테스트 추가)부터 같이 시작해드릴게요.

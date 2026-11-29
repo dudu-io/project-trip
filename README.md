@@ -1,5 +1,8 @@
 # 발길따라 — 국내 여행 코스 자동 생성 웹 앱
 
+[![CI](https://github.com/dudu-io/project-trip/actions/workflows/ci.yml/badge.svg)](https://github.com/dudu-io/project-trip/actions/workflows/ci.yml)
+<!-- 배포 주소가 정해지면 여기에: **데모** — https://<배포 주소> -->
+
 > **본 프로젝트는 [`app/`](app/) 폴더에 있습니다.**
 > 소개 · 실행 방법 · 아키텍처는 **[app/README.md](app/README.md)** 를 봐 주세요.
 
