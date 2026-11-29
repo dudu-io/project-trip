@@ -615,7 +615,7 @@ export default function KakaoRouteMap({ course, places, origin, endPoint, transp
     <div className="route-map kakao-route-map">
       <div ref={mapElementRef} className="kakao-map-canvas" aria-label="카카오맵 추천 동선" />
       {mapStatus === 'loading' && <MapNotice title="카카오맵 불러오는 중" text="장소와 예상 이동 시간을 표시하고 있어요." />}
-      {mapStatus === 'missing-key' && <MapNotice title="Kakao Maps API 키가 필요해요" text="react project2/.env 파일에 VITE_KAKAO_MAP_API_KEY를 넣으면 실제 지도가 표시됩니다." />}
+      {mapStatus === 'missing-key' && <MapNotice title="Kakao Maps API 키가 필요해요" text="app/.env 파일에 VITE_KAKAO_MAP_API_KEY를 넣으면 실제 지도가 표시됩니다." />}
       {mapStatus === 'load-error' && <MapNotice title="지도 로드 실패" text="API 키와 카카오 디벨로퍼스에 등록된 도메인(플랫폼) 설정을 확인해 주세요." />}
       {mapStatus === 'ready' && routeSource === 'estimate' && stops.length > 1 && (
         <div className="map-fallback-note">

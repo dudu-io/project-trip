@@ -335,9 +335,8 @@ http://localhost:5173 으로 접속한다. 포트는 5173으로 고정돼 있다
 화면과 Express API를 Vercel 프로젝트 하나에 함께 올린다. 설정은 저장소 맨 위의
 [`vercel.json`](../vercel.json)과 [`api/index.mjs`](../api/index.mjs)에 있다.
 
-- **Root Directory는 비워 둔다.** Vercel은 함수 이름을 경로로 짓는데 이 폴더 이름의 공백
-  (`react project2/api/...`)을 거부한다. 그래서 함수 진입점은 저장소 맨 위에 두고,
-  설치·빌드만 `react project2` 안에서 하도록 `vercel.json`에 지정했다.
+- **Root Directory는 비워 둔다.** 함수 진입점(`api/index.mjs`)은 저장소 맨 위에 두고,
+  설치·빌드만 `app/` 안에서 하도록 `vercel.json`에 지정했다.
 - **환경변수**는 `.env` 내용을 Vercel의 Environment Variables 입력칸에 통째로 붙여넣는다.
   `CLIENT_ORIGIN`은 배포 주소로 바꾸고, `VITE_API_BASE_URL`은 비운다(같은 오리진).
 - 함수 리전은 Supabase와 같은 서울(`icn1`)이다. DB 왕복이 태평양을 건너지 않게 하기 위해서다.
@@ -351,7 +350,7 @@ http://localhost:5173 으로 접속한다. 포트는 5173으로 고정돼 있다
 ## 프로젝트 구조
 
 ```
-react project2/
+app/
 ├─ src/
 │  ├─ App.jsx              화면 전환 · 여행 조건 전역 상태
 │  ├─ screens/             조건 선택(출발지·날짜·테마·예산·필수방문) · 코스 · 내 여행 · 커뮤니티
