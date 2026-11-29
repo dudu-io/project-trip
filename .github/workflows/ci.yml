@@ -1,0 +1,43 @@
+# 푸시·PR 마다 app/ 의 린트 · 테스트 · 프로덕션 빌드를 돌린다.
+# 테스트는 순수 함수만 다뤄서 DB·외부 API 키 없이 돈다. 빌드도 키 없이 된다
+# (VITE_* 값은 빌드 결과에 비어 있는 채로 들어가고, 실제 배포는 Vercel 이 따로 한다).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      # postinstall 에서 prisma generate 가 돈다(클라이언트 코드 생성만, DB 연결 없음).
+      - run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Test
+        run: npm test
+
+      - name: Build
+        run: npm run build
