@@ -15,7 +15,7 @@
 
 import { useEffect, useState } from 'react'
 import { supabase } from './lib/supabaseClient.js'
-import { saveMyProfile } from './lib/profileApi.js'
+import { getMyProfile, isNicknameAvailable, saveMyProfile } from './lib/profileApi.js'
 import { todayISO } from './lib/datetime.js'
 
 const genderOptions = [
@@ -27,6 +27,7 @@ const genderOptions = [
 
 const initialForm = {
   name: '',
+  nickname: '',
   birthdate: '',
   gender: '',
   phone: '',
@@ -38,6 +39,8 @@ const initialForm = {
 // 클라이언트 1차 검증. (서버에서도 동일한 규칙으로 다시 검증한다)
 function validate(form, mode) {
   if (form.name.trim().length < 2) return '이름을 2자 이상 입력해주세요.'
+  const nickname = form.nickname.trim()
+  if (nickname.length < 2 || nickname.length > 12) return '닉네임은 2~12자로 입력해주세요.'
   if (!form.birthdate) return '생년월일을 선택해주세요.'
   if (new Date(`${form.birthdate}T00:00:00`) > new Date()) return '생년월일은 미래일 수 없어요.'
   if (form.phone.trim() && !/^0\d{1,2}-?\d{3,4}-?\d{4}$/.test(form.phone.trim())) {
@@ -71,13 +74,20 @@ export default function SignupScreen({ mode = 'signup', onBack, onSuccess }) {
     if (mode !== 'complete') return undefined
     let alive = true
 
-    supabase.auth.getUser().then(({ data }) => {
+    // 닉네임 도입 전 가입자는 이미 저장된 프로필로 나머지 칸을 채워 두고 닉네임만 받는다.
+    Promise.all([supabase.auth.getUser(), getMyProfile().catch(() => null)]).then(([{ data }, saved]) => {
       if (!alive) return
       const meta = data?.user?.user_metadata || {}
-      const nickname = String(meta.name || meta.full_name || meta.nickname || meta.preferred_username || '').trim()
-      if (!nickname) return
+      const social = String(meta.nickname || meta.preferred_username || meta.name || meta.full_name || '').trim()
       // 사용자가 이미 뭔가 입력했다면 덮어쓰지 않는다.
-      setForm((prev) => (prev.name ? prev : { ...prev, name: nickname.slice(0, 20) }))
+      setForm((prev) => ({
+        ...prev,
+        name: prev.name || saved?.name || String(meta.name || meta.full_name || '').trim().slice(0, 20),
+        nickname: prev.nickname || saved?.nickname || social.slice(0, 12),
+        birthdate: prev.birthdate || saved?.birthdate || '',
+        gender: prev.gender || saved?.gender || '',
+        phone: prev.phone || saved?.phone || '',
+      }))
     })
 
     return () => {
@@ -104,6 +114,7 @@ export default function SignupScreen({ mode = 'signup', onBack, onSuccess }) {
 
     const profilePayload = {
       name: form.name.trim(),
+      nickname: form.nickname.trim(),
       birthdate: form.birthdate,
       gender: form.gender,
       phone: form.phone.trim(),
@@ -115,6 +126,9 @@ export default function SignupScreen({ mode = 'signup', onBack, onSuccess }) {
         return { confirmedNow: true }
       }
 
+      if (!(await isNicknameAvailable(profilePayload.nickname))) {
+        throw new Error('이미 쓰고 있는 닉네임이에요. 다른 닉네임을 골라주세요.')
+      }
       const { data, error } = await supabase.auth.signUp({
         email: form.email.trim(),
         password: form.password,
@@ -185,6 +199,18 @@ export default function SignupScreen({ mode = 'signup', onBack, onSuccess }) {
               onChange={update('name')}
               autoComplete="name"
               placeholder="홍길동"
+              required
+            />
+          </label>
+
+          <label>
+            닉네임 <span className="req">*</span>
+            <input
+              value={form.nickname}
+              onChange={update('nickname')}
+              autoComplete="nickname"
+              placeholder="커뮤니티에 보일 이름"
+              maxLength={12}
               required
             />
           </label>

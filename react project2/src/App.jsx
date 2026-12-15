@@ -694,7 +694,7 @@ function App() {
           <button className={screen === 'community' ? 'active' : ''} type="button" onClick={() => setScreen('community')}>커뮤니티</button>
         </div>
         <div className="top-actions">
-          {user && <span className="user-email">{user.email || user.name}</span>}
+          {user && <span className="user-email">{user.nickname || user.email}</span>}
           {user ? (
             <button className="auth-button" type="button" onClick={signOut}>로그아웃</button>
           ) : (

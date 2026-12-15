@@ -6,7 +6,7 @@
 //   profile  우리 DB 에 있는 앱 전용 정보 (이름·생년월일·성별·휴대폰)
 // 둘 다 있어야 user 로 취급한다.
 //
-// needsProfile 은 "로그인은 됐는데 이름이 없는" 상태다. 소셜 로그인으로 처음
+// needsProfile 은 "로그인은 됐는데 이름이나 닉네임이 없는" 상태다. (닉네임 도입 전 가입자도 여기로 온다) 소셜 로그인으로 처음
 // 들어온 사용자가 여기 해당하고, 앱은 이때 추가 정보 입력 화면으로 보낸다.
 //
 // 화면(App.jsx)은 토큰이나 세션을 직접 다루지 않는다 — 이 훅이 돌려주는
@@ -67,7 +67,7 @@ export function useAuth() {
   const user = session && profile ? profile : null
 
   // 로그인은 됐는데 프로필(이름)이 아직 없는 상태 — 소셜 로그인 첫 진입이 대표적인 경우.
-  const needsProfile = Boolean(session && profile && !profile.name)
+  const needsProfile = Boolean(session && profile && (!profile.name || !profile.nickname))
 
   // 이메일·비밀번호 로그인. Supabase 의 영어 에러 메시지를 그대로 보여 주면 불친절해서,
   // 가장 흔한 "Invalid login credentials" 만 한국어 문구로 바꿔 준다.

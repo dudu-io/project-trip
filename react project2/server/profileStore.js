@@ -19,8 +19,9 @@ export async function getProfile(id) {
 }
 
 // 이메일 가입 완료 / 소셜 로그인 첫 진입 시 프로필을 채울 때 공통으로 쓰는 검증.
-export function validateProfile({ name, birthdate, gender, phone }) {
+export function validateProfile({ name, nickname, birthdate, gender, phone }) {
   if (!name || name.length < 2 || name.length > 20) return '이름은 2~20자로 입력해주세요.'
+  if (!nickname || nickname.length < 2 || nickname.length > 12) return '닉네임은 2~12자로 입력해주세요.'
 
   if (birthdate) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(birthdate)) {
@@ -43,18 +44,31 @@ export function validateProfile({ name, birthdate, gender, phone }) {
   return null
 }
 
-export async function upsertProfile(id, { name, birthdate, gender, phone }) {
+// 다른 사람이 이미 쓰는 닉네임인지. excludeId 는 내 프로필(자기 닉네임 다시 저장은 허용).
+export async function isNicknameTaken(nickname, excludeId = null) {
+  const found = await prisma.profile.findUnique({ where: { nickname }, select: { id: true } })
+  return Boolean(found && found.id !== excludeId)
+}
+
+export async function upsertProfile(id, { name, nickname, birthdate, gender, phone }) {
   const data = {
     name,
+    nickname,
     birthdate: birthdate || null,
     gender: gender || null,
     phone: phone || null,
   }
-  return prisma.profile.upsert({
+  const profile = await prisma.profile.upsert({
     where: { id },
     create: { id, ...data },
     update: data,
   })
+  // 이미 쓴 글·후기의 작성자명도 새 닉네임으로 맞춘다 (예전 글에 실명이 남지 않게)
+  await prisma.$transaction([
+    prisma.coursePost.updateMany({ where: { userId: id }, data: { authorName: nickname } }),
+    prisma.courseReview.updateMany({ where: { userId: id }, data: { authorName: nickname } }),
+  ])
+  return profile
 }
 
 export function publicProfile(authUser, profile) {
@@ -62,6 +76,7 @@ export function publicProfile(authUser, profile) {
     id: authUser.id,
     email: authUser.email,
     name: profile?.name ?? null,
+    nickname: profile?.nickname ?? null,
     birthdate: profile?.birthdate ?? null,
     gender: profile?.gender ?? null,
     phone: profile?.phone ?? null,

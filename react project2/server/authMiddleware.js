@@ -36,7 +36,7 @@ export async function requireAuth(req, res, next) {
   const profile = await getProfile(authUser.id)
   req.authUser = authUser
   req.userId = authUser.id
-  req.userName = profile?.name || null
+  req.userName = profile?.nickname || null // 커뮤니티 작성자명: 실명 대신 닉네임
   return next()
 }
 
@@ -46,6 +46,6 @@ export async function optionalAuth(req, _res, next) {
   const profile = authUser ? await getProfile(authUser.id) : null
   req.authUser = authUser
   req.userId = authUser ? authUser.id : null
-  req.userName = profile?.name || null
+  req.userName = profile?.nickname || null // 커뮤니티 작성자명: 실명 대신 닉네임
   return next()
 }
