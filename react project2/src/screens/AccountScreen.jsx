@@ -207,6 +207,10 @@ export default function AccountScreen({ user, leaving, onBack, onRequireLogin, o
               <dd>{user.name || '이름을 입력하지 않았어요'}</dd>
             </div>
             <div>
+              <dt>닉네임</dt>
+              <dd>{user.nickname || '닉네임을 정하지 않았어요'}</dd>
+            </div>
+            <div>
               <dt>이메일</dt>
               <dd>{user.email || '이메일 정보가 없어요'}</dd>
             </div>
