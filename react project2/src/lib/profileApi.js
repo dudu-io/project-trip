@@ -16,11 +16,17 @@ export async function getMyProfile() {
   return data.profile
 }
 
-// payload: { name, birthdate, gender, phone }
+// payload: { name, nickname, birthdate, gender, phone }
 export async function saveMyProfile(payload) {
   const data = await authedRequest('/api/profile', {
     method: 'PUT',
     body: JSON.stringify(payload),
   })
   return data.profile
+}
+
+// 회원가입 중(로그인 전)에도 부른다. 토큰이 없으면 authedRequest 는 그냥 헤더 없이 보낸다.
+export async function isNicknameAvailable(nickname) {
+  const data = await authedRequest(`/api/profile/nickname-available?nickname=${encodeURIComponent(nickname)}`)
+  return data.available
 }

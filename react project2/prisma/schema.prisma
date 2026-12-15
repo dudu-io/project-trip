@@ -15,6 +15,7 @@ datasource db {
 model Profile {
   id        String   @id
   name      String
+  nickname  String?  @unique // 커뮤니티 작성자명. 실명(name)은 밖에 보이지 않는다
   birthdate String?
   gender    String?
   phone     String?
