@@ -7,12 +7,14 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { sharePost, uploadPostImages } from '../../lib/communityApi.js'
+import { compressImage, UPLOAD_BATCH_BYTES } from '../../lib/imageCompress.js'
 import { listTrips } from '../../lib/tripsApi.js'
 import { RoutePreview } from './RoutePreview.jsx'
 import { StarPicker } from './Stars.jsx'
 
 const MAX_PHOTOS = 5
-const MAX_PHOTO_BYTES = 8 * 1024 * 1024
+// 고를 수 있는 원본 크기. 고른 뒤 브라우저에서 줄이므로 넉넉하게 받는다.
+const MAX_SOURCE_BYTES = 30 * 1024 * 1024
 
 export function ComposeView({ onClose, onDone, initialTripId }) {
   const [trips, setTrips] = useState([])
@@ -26,24 +28,37 @@ export function ComposeView({ onClose, onDone, initialTripId }) {
   const [photos, setPhotos] = useState([]) // 아직 안 올린 사진 File 목록
   const [busy, setBusy] = useState(false)
   const [uploadingPhotos, setUploadingPhotos] = useState(false)
+  const [preparingPhotos, setPreparingPhotos] = useState(false) // 고른 사진을 줄이는 중
 
   // photos 와 순서를 맞춘 미리보기 URL. photos 가 바뀔 때만 새로 만들고,
   // 다음번에 바뀌거나 화면을 나갈 때 이전 URL을 메모리에서 정리한다.
   const previews = useMemo(() => photos.map((file) => URL.createObjectURL(file)), [photos])
   useEffect(() => () => previews.forEach((url) => URL.revokeObjectURL(url)), [previews])
 
-  const handlePhotoSelect = (event) => {
+  // 고르자마자 브라우저에서 줄여 둔다. 미리보기도 줄인 사진으로 보여 주고,
+  // 올릴 때는 이미 작아져 있어서 배포 환경의 요청 크기 한도에 걸리지 않는다.
+  const handlePhotoSelect = async (event) => {
     const picked = Array.from(event.target.files || [])
     event.target.value = '' // 같은 파일을 다시 골라도 onChange 가 또 일어나게
     if (picked.length === 0) return
-    if (photos.length >= MAX_PHOTOS) {
+    const room = MAX_PHOTOS - photos.length
+    if (room <= 0) {
       setMessage(`사진은 최대 ${MAX_PHOTOS}장까지 올릴 수 있어요.`)
       return
     }
-    const tooBig = picked.some((file) => file.size > MAX_PHOTO_BYTES)
-    if (tooBig) setMessage('8MB보다 큰 사진은 제외했어요.')
-    const valid = picked.filter((file) => file.size <= MAX_PHOTO_BYTES)
-    setPhotos((prev) => [...prev, ...valid].slice(0, MAX_PHOTOS))
+    const sources = picked.filter((file) => file.size <= MAX_SOURCE_BYTES).slice(0, room)
+    setPreparingPhotos(true)
+    const compressed = await Promise.all(sources.map((file) => compressImage(file)))
+    setPreparingPhotos(false)
+    const ready = compressed.filter((file) => file.size <= UPLOAD_BATCH_BYTES)
+    if (ready.length < picked.length) {
+      setMessage(
+        picked.length > room
+          ? `사진은 최대 ${MAX_PHOTOS}장까지라 일부만 담았어요.`
+          : '너무 크거나 열 수 없는 사진은 제외했어요.',
+      )
+    }
+    setPhotos((prev) => [...prev, ...ready].slice(0, MAX_PHOTOS))
   }
 
   const removePhoto = (index) => {
@@ -267,10 +282,26 @@ export function ComposeView({ onClose, onDone, initialTripId }) {
                 </div>
               ))}
               {photos.length < MAX_PHOTOS && (
-                <label className="tw-flex tw-h-20 tw-w-20 tw-shrink-0 tw-cursor-pointer tw-flex-col tw-items-center tw-justify-center tw-gap-1 tw-rounded-xl tw-border tw-border-dashed tw-border-cline tw-text-cink-faint hover:tw-border-caccent/50 hover:tw-text-caccent-ink">
-                  <span className="tw-text-[20px] tw-leading-none">+</span>
-                  <span className="tw-text-[11px]">사진 추가</span>
-                  <input type="file" accept="image/*" multiple onChange={handlePhotoSelect} className="tw-hidden" />
+                <label
+                  aria-busy={preparingPhotos}
+                  className="tw-flex tw-h-20 tw-w-20 tw-shrink-0 tw-cursor-pointer tw-flex-col tw-items-center tw-justify-center tw-gap-1 tw-rounded-xl tw-border tw-border-dashed tw-border-cline tw-text-cink-faint hover:tw-border-caccent/50 hover:tw-text-caccent-ink"
+                >
+                  {preparingPhotos ? (
+                    <span className="tw-text-[11px]">사진 준비 중…</span>
+                  ) : (
+                    <>
+                      <span className="tw-text-[20px] tw-leading-none">+</span>
+                      <span className="tw-text-[11px]">사진 추가</span>
+                    </>
+                  )}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    disabled={preparingPhotos}
+                    onChange={handlePhotoSelect}
+                    className="tw-hidden"
+                  />
                 </label>
               )}
             </div>
@@ -292,7 +323,7 @@ export function ComposeView({ onClose, onDone, initialTripId }) {
           <div className="tw-flex tw-flex-wrap tw-items-center tw-gap-2 tw-pt-1">
             <button
               type="submit"
-              disabled={busy}
+              disabled={busy || preparingPhotos}
               className="tw-rounded-full tw-border tw-border-caccent-edge tw-bg-caccent tw-px-5 tw-py-2.5 tw-text-[13px] tw-font-semibold tw-text-cink disabled:tw-opacity-50 tw-shadow-cpaper hover:tw-shadow-cpaper-raised"
             >
               {uploadingPhotos ? '사진 올리는 중…' : busy ? '공유 중…' : '공유하기'}
@@ -304,7 +335,10 @@ export function ComposeView({ onClose, onDone, initialTripId }) {
             >
               취소
             </button>
-            {message && <span className="tw-text-[12px] tw-text-[#C0522E]">{message}</span>}
+            {/* 늘 그려 두고 내용만 바꿔야 화면 낭독기가 새 안내를 읽어 준다 */}
+            <span role="status" aria-live="polite" className="tw-text-[12px] tw-text-[#C0522E]">
+              {message}
+            </span>
           </div>
         </form>
       )}
