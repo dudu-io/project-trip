@@ -211,14 +211,17 @@ export async function createPost(userId, authorName, { title, city, dayCount, su
 }
 
 export async function deletePost(userId, id) {
-  const result = await prisma.coursePost.deleteMany({ where: { id, userId } })
-  if (result.count === 0) return false
-  // 연결된 후기·추천도 함께 정리 (SQLite 라 FK cascade 대신 직접 지운다)
-  await Promise.all([
+  // 내 글이 아니면(또는 이미 없으면) 아무것도 지우지 않는다.
+  const own = await prisma.coursePost.findFirst({ where: { id, userId }, select: { id: true } })
+  if (!own) return false
+  // 후기·추천은 DB 외래키로 묶여 있지 않아서(schema.prisma 참고) 직접 지워야 한다.
+  // 셋을 한 트랜잭션으로 묶어, 중간에 실패하면 전부 취소돼 주인 없는 후기·추천이 남지 않게 한다.
+  const [, , removed] = await prisma.$transaction([
     prisma.courseReview.deleteMany({ where: { postId: id } }),
     prisma.courseLike.deleteMany({ where: { postId: id } }),
+    prisma.coursePost.deleteMany({ where: { id, userId } }),
   ])
-  return true
+  return removed.count > 0
 }
 
 /* ── 후기 ──────────────────────────────────────────────────────────── */
