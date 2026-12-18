@@ -31,8 +31,7 @@
 //       → 편집(currentTimelineDays) → displayPlaces → 타임라인·지도에 표시
 // ═════════════════════════════════════════════════════════════
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import SignupScreen from './SignupScreen.jsx'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { budgets, fixedTransportOf, journeyThemes, SLOT_LABELS } from './data/travelOptions.js'
 import { allDestinations, destinationCatalog, destinationGroups } from './data/destinations.js'
 import { buildCourse } from './lib/course.js'
@@ -50,11 +49,6 @@ import AuthPanel from './components/AuthPanel.jsx'
 import CoursePoolNotice from './components/CoursePoolNotice.jsx'
 import FootprintTrail from './components/FootprintTrail.jsx'
 import TravelSketchHome from './components/TravelSketchHome.jsx'
-import CourseScreen from './screens/CourseScreen.jsx'
-import CommunityScreen from './screens/CommunityScreen.jsx'
-import AccountScreen from './screens/AccountScreen.jsx'
-import MyTripsScreen from './screens/MyTripsScreen.jsx'
-import FootprintMapScreen from './screens/FootprintMapScreen.jsx'
 import balgilLogoMark from './assets/balgil-logo-mark.webp'
 import BudgetScreen from './screens/BudgetScreen.jsx'
 import DatesScreen from './screens/DatesScreen.jsx'
@@ -65,6 +59,40 @@ import ThemeScreen from './screens/ThemeScreen.jsx'
 import { saveTrip } from './lib/tripsApi.js'
 import leftEdgeBg from './assets/left_bg.webp'
 import rightEdgeBg from './assets/right_bg.webp'
+
+// ─── 나중에 불러오는 화면 ─────────────────────────────────────
+// 홈 화면을 여는 데는 필요 없는 화면들. 처음 열 때 함께 받지 않고 그 화면에 들어갈 때
+// 받는다(React.lazy). 대신 첫 화면이 뜬 뒤 브라우저가 한가할 때 미리 받아 두어서
+// (prefetchLaterScreens) 실제로 넘어갈 때는 기다리지 않게 한다.
+// 같은 import() 는 한 번만 받으므로, 미리 받아 둔 것을 lazy 가 그대로 쓴다.
+const laterScreens = {
+  course: () => import('./screens/CourseScreen.jsx'),
+  community: () => import('./screens/CommunityScreen.jsx'),
+  mytrips: () => import('./screens/MyTripsScreen.jsx'),
+  footprint: () => import('./screens/FootprintMapScreen.jsx'),
+  account: () => import('./screens/AccountScreen.jsx'),
+  signup: () => import('./SignupScreen.jsx'),
+}
+const CourseScreen = lazy(laterScreens.course)
+const CommunityScreen = lazy(laterScreens.community)
+const MyTripsScreen = lazy(laterScreens.mytrips)
+const FootprintMapScreen = lazy(laterScreens.footprint)
+const AccountScreen = lazy(laterScreens.account)
+const SignupScreen = lazy(laterScreens.signup)
+
+function prefetchLaterScreens() {
+  // 받다가 실패해도(오프라인 등) 여기서는 조용히 넘긴다 — 실제로 그 화면에 들어갈 때 다시 받는다.
+  Object.values(laterScreens).forEach((load) => load().catch(() => {}))
+}
+
+// 나중에 불러오는 화면을 받는 동안 잠깐 보이는 자리.
+function ScreenLoading() {
+  return (
+    <p className="screen-loading" role="status">
+      불러오는 중…
+    </p>
+  )
+}
 
 // "오늘의 추천"용 날짜 시드 — 모듈 로드 시 한 번만 계산(렌더 중 Date.now() 호출 방지).
 const DAY_SEED = Math.floor(Date.now() / 86400000)
@@ -243,6 +271,16 @@ function App() {
   // 코스' 탭만 눌러도 경주 코스가 튀어나왔다.
   const cityKey = allDestinations.find((item) => (pickedDestination || destination).includes(item.name))?.name || null
   const { photos: cityPhotos, trends: cityTrends } = useCityHighlights()
+
+  // 첫 화면을 다 그린 뒤 브라우저가 한가할 때 나머지 화면 코드를 미리 받아 둔다.
+  useEffect(() => {
+    if ('requestIdleCallback' in window) {
+      const id = window.requestIdleCallback(prefetchLaterScreens, { timeout: 4000 })
+      return () => window.cancelIdleCallback(id)
+    }
+    const id = window.setTimeout(prefetchLaterScreens, 1500) // Safari 는 requestIdleCallback 이 없다
+    return () => window.clearTimeout(id)
+  }, [])
 
   // "오늘의 추천 AI 코스" — 날짜로 도시·테마를 회전시켜 매일 다른 1일 코스를 보여준다.
   // ── 오늘의 추천 코스 ────────────────────────────────────────
@@ -606,6 +644,7 @@ function App() {
         />
       )}
 
+      <Suspense fallback={<ScreenLoading />}>
       {needsProfile ? (
         <SignupScreen
           mode="complete"
@@ -782,6 +821,7 @@ function App() {
           onRouteReady={handleRouteReady}
         />
       )}
+      </Suspense>
       </div>
     </main>
   )
