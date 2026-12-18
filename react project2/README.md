@@ -357,10 +357,10 @@ http://localhost:5173 으로 접속한다. 포트는 5173으로 고정돼 있다
 ```
 react project2/
 ├─ src/
-│  ├─ App.jsx              화면 전환 · 여행 조건 전역 상태
+│  ├─ App.jsx              화면 조립 · 여행 조건 전역 상태 (홈에 필요 없는 화면은 React.lazy 로 나중에 받는다)
 │  ├─ screens/             조건 선택(출발지·날짜·테마·예산·필수방문) · 코스 · 내 여행 · 커뮤니티
 │  ├─ components/          지도 · 홈 · 발자국 애니메이션 · 아이콘
-│  ├─ hooks/               useAuth · useTripPlan · useCourseBuilder · useCityPool · useTripForecast · useCityHighlights
+│  ├─ hooks/               useAuth · useTripPlan · useCourseBuilder · useScreenNavigation · useTimelineEdits · useCityPool · useTripForecast · useCityHighlights
 │  ├─ lib/
 │  │  ├─ course.js         조건·맥락 스코어링 + 슬롯 배치  ← 코스 생성의 핵심
 │  │  ├─ geo.js            동선 최적화 (최근접이웃 + 2-opt)
