@@ -12,6 +12,7 @@
 // 읽기(list·get)는 비로그인도 되지만, "내가 추천했는지" 같은 건 액세스 토큰이 있어야 채워지므로
 // 모든 요청에 Supabase 액세스 토큰을 함께 보낸다(로그인 안 했으면 토큰 없이 그냥 보낸다).
 import { authedRequest as request } from './apiClient.js'
+import { packIntoBatches } from './imageCompress.js'
 
 // 목록. sort: 'recent' | 'likes' | 'rating'. 나머지 조건은 비어 있으면(빈 문자열·0·false) 전체.
 // limit 은 "더보기"를 누를 때마다 커지는 값 — total 이 posts.length 보다 크면 더 있다는 뜻.
@@ -49,11 +50,16 @@ export async function sharePost({ title, city, dayCount, summary, body, rating, 
 }
 
 // 글쓰기 화면에서 고른 사진 파일들을 올리고 공개 URL 배열을 받는다.
+// 배포 환경의 요청 크기 한도를 넘지 않게 여러 번에 나눠 보내고, 순서는 그대로 지킨다.
 export async function uploadPostImages(files) {
-  const formData = new FormData()
-  files.forEach((file) => formData.append('photos', file))
-  const data = await request('/api/community/upload', { method: 'POST', body: formData })
-  return data.urls || []
+  const urls = []
+  for (const batch of packIntoBatches(files.map((file) => file.size))) {
+    const formData = new FormData()
+    batch.forEach((index) => formData.append('photos', files[index]))
+    const data = await request('/api/community/upload', { method: 'POST', body: formData })
+    urls.push(...(data.urls || []))
+  }
+  return urls
 }
 
 export async function deletePost(id) {

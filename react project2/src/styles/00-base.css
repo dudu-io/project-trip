@@ -123,11 +123,12 @@
 }
 
 /* ═══ 1. 폰트 ═══════════════════════════════════════════════════════════
-   손글씨 느낌의 제목용 폰트. 본문은 위 @import 로 받은 웹폰트를 쓴다. */
+   손글씨 느낌의 제목용 폰트. 본문은 위 @import 로 받은 웹폰트를 쓴다.
+   원본 ttf(1.7MB)를 글자 수는 그대로 두고 woff2 로만 바꿔 절반(844KB)으로 줄였다. */
 
 @font-face {
   font-family: "GriunJeong";
-  src: url("../assets/fonts/GriunXHangeul_Jeong-Rg.ttf") format("truetype");
+  src: url("../assets/fonts/GriunXHangeul_Jeong-Rg.woff2") format("woff2");
   font-weight: 400;
   font-style: normal;
   font-display: swap;
