@@ -31,37 +31,36 @@
 //       → 편집(currentTimelineDays) → displayPlaces → 타임라인·지도에 표시
 // ═════════════════════════════════════════════════════════════
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import SignupScreen from './SignupScreen.jsx'
 import { budgets, fixedTransportOf, journeyThemes, SLOT_LABELS } from './data/travelOptions.js'
 import { allDestinations, destinationCatalog, destinationGroups } from './data/destinations.js'
 import { buildCourse } from './lib/course.js'
 import { formatClock, scheduleDay } from './lib/schedule.js'
-import { fetchGeocode } from './lib/api.js'
-import { addDaysISO, durationLabelFromNights, formatShortDate, nightsBetween, todayISO } from './lib/datetime.js'
+import { durationLabelFromNights, nightsBetween, todayISO } from './lib/datetime.js'
 import { useAuth } from './hooks/useAuth.js'
+import { useScreenNavigation } from './hooks/useScreenNavigation.js'
+import { useTimelineEdits } from './hooks/useTimelineEdits.js'
 import { useCityHighlights } from './hooks/useCityHighlights.js'
 import { useCityPool } from './hooks/useCityPool.js'
 import { useCourseBuilder } from './hooks/useCourseBuilder.js'
 import { useTripPlan } from './hooks/useTripPlan.js'
 import { clearTripSession, loadTripSession, saveTripSession } from './lib/tripSession.js'
+import AuthPanel from './components/AuthPanel.jsx'
 import CoursePoolNotice from './components/CoursePoolNotice.jsx'
 import FootprintTrail from './components/FootprintTrail.jsx'
-import Icon from './components/Icon.jsx'
-import KakaoRouteMap from './components/KakaoRouteMap.jsx'
-import CourseDetail from './screens/CourseDetail.jsx'
-import CommunityScreen from './screens/CommunityScreen.jsx'
-import Segment from './components/Segment.jsx'
 import TravelSketchHome from './components/TravelSketchHome.jsx'
+import CourseScreen from './screens/CourseScreen.jsx'
+import CommunityScreen from './screens/CommunityScreen.jsx'
+import AccountScreen from './screens/AccountScreen.jsx'
+import MyTripsScreen from './screens/MyTripsScreen.jsx'
+import FootprintMapScreen from './screens/FootprintMapScreen.jsx'
 import balgilLogoMark from './assets/balgil-logo-mark.webp'
 import BudgetScreen from './screens/BudgetScreen.jsx'
 import DatesScreen from './screens/DatesScreen.jsx'
 import DestinationsScreen from './screens/DestinationsScreen.jsx'
 import OriginScreen from './screens/OriginScreen.jsx'
 import MustVisitScreen from './screens/MustVisitScreen.jsx'
-import AccountScreen from './screens/AccountScreen.jsx'
-import MyTripsScreen from './screens/MyTripsScreen.jsx'
-import FootprintMapScreen from './screens/FootprintMapScreen.jsx'
 import ThemeScreen from './screens/ThemeScreen.jsx'
 import { saveTrip } from './lib/tripsApi.js'
 import leftEdgeBg from './assets/left_bg.webp'
@@ -97,46 +96,11 @@ function App() {
   const [restored] = useState(loadTripSession)
   const restoredScreen = restored?.screen || 'home'
 
-  const [screen, setScreen] = useState(restoredScreen)
-  const [leaving, setLeaving] = useState(false)
+  const { screen, setScreen, leaving, slideTo, accountBusy, handleAccountBusy } = useScreenNavigation(restoredScreen)
   // '내 여행'에서 "커뮤니티에 공유"를 누른 코스 id. community 화면으로 넘어가는 동안만
   // 들고 있다가 CommunityScreen이 글쓰기 화면을 그 코스로 열자마자 비운다(재방문 시 자동으로
   // 다시 열리지 않게).
   const [shareTripId, setShareTripId] = useState(null)
-
-  // 브라우저 뒤로/앞으로 버튼으로도 화면(screen)이 넘어가도록 History API 와 동기화한다.
-  // popstate 로 들어온 화면 변경은 다시 pushState 하지 않도록 플래그로 걸러낸다.
-  const skipHistoryPush = useRef(false)
-  // 회원 탈퇴 처리 중에는 화면을 떠나면 결과(성공·실패)를 볼 수 없어서 화면 이동을 잠근다.
-  const [accountBusy, setAccountBusy] = useState(false)
-  const accountBusyRef = useRef(false)
-  const handleAccountBusy = useCallback((busy) => {
-    accountBusyRef.current = busy
-    setAccountBusy(busy)
-  }, [])
-  useEffect(() => {
-    window.history.replaceState({ screen: restoredScreen }, '')
-    const onPopState = (event) => {
-      if (accountBusyRef.current) {
-        // 뒤로 가기를 눌러도 그 자리에 남도록, 방금 빠져나온 항목을 다시 쌓는다.
-        window.history.pushState({ screen: 'account' }, '')
-        return
-      }
-      skipHistoryPush.current = true
-      setLeaving(false)
-      setScreen(event.state?.screen || 'home')
-    }
-    window.addEventListener('popstate', onPopState)
-    return () => window.removeEventListener('popstate', onPopState)
-  }, [restoredScreen])
-  useEffect(() => {
-    if (skipHistoryPush.current) {
-      skipHistoryPush.current = false
-      return
-    }
-    if (window.history.state?.screen === screen) return
-    window.history.pushState({ screen }, '')
-  }, [screen])
 
   // ── 화면 표시 상태 ──────────────────────────────────────────
   // 코스 자체가 아니라 "어떻게 보고 있는지"에 해당하는 값들.
@@ -161,7 +125,6 @@ function App() {
   // (optimizeRouteOrder)를 건너뛰고 사용자가 정한 순서를 그대로 쓴다 — 안 그러면 위/아래로
   // 옮긴 바로 다음 렌더에서 거리 계산이 다시 원래 순서로 되돌려버린다.
   const [manualOrderDays, setManualOrderDays] = useState(() => new Set(restored?.edits?.manualOrderDays || []))
-  const mapInstRef = useRef(null)
   const {
     destination,
     setDestination,
@@ -335,28 +298,6 @@ function App() {
   })
   const journeyThemeLabel = (journeyThemes.find((item) => item.id === journeyTheme) || {}).label || ''
 
-  // 코스 화면 지도 카드의 확대/축소·처음 위치 버튼 (KakaoRouteMap 이 onMapReady 로 넘겨준 지도 인스턴스를 조작).
-  const zoomMap = (delta) => {
-    const map = mapInstRef.current
-    if (map) map.setLevel(map.getLevel() + delta)
-  }
-  // "전체 보기": 오늘 장소가 전부 들어오게 범위를 맞춘다. (좌표가 없으면 도시 중심으로)
-  const recenterMap = () => {
-    const map = mapInstRef.current
-    if (!map || !window.kakao?.maps) return
-    const located = displayPlaces.filter((place) => place.location)
-    if (located.length > 1) {
-      const bounds = new window.kakao.maps.LatLngBounds()
-      located.forEach((place) => bounds.extend(new window.kakao.maps.LatLng(place.location.lat, place.location.lng)))
-      map.setBounds(bounds, 60, 60, 60, 60)
-      return
-    }
-    const center = located[0]?.location || cityData?.center
-    if (center) {
-      map.setCenter(new window.kakao.maps.LatLng(center.lat, center.lng))
-      map.setLevel(5)
-    }
-  }
   // selectedPlace 는 그대로 두고, 읽을 때만 현재 날의 장소 수에 맞춰 눌러 쓴다 (날 전환·타임라인 편집으로 범위가 줄어도 안전).
   const safeSelectedPlace = Math.min(selectedPlace, Math.max(displayPlaces.length - 1, 0))
   const detail = displayPlaces[safeSelectedPlace] || displayPlaces[0] || null
@@ -406,16 +347,6 @@ function App() {
     setTripEndDate(todayISO())
     setDayStartTime('09:30')
     slideTo('themes')
-  }
-
-  // 현재 화면을 슬라이드로 내보내고 다음 화면을 슬라이드로 들여온다. (홈 -> 여행지 목록 -> 테마 목록)
-  const slideTo = (next) => {
-    if (screen === next) return
-    setLeaving(true)
-    window.setTimeout(() => {
-      setScreen(next)
-      setLeaving(false)
-    }, 380)
   }
 
   // 목차(여행지 카드 / 상단 '목적지') -> 국내 여행지 카탈로그
@@ -584,87 +515,14 @@ function App() {
     setScreen('course')
   }
 
-  const handleTimelineDaysChange = useCallback((nextDays) => {
-    setCurrentTimelineDays(nextDays)
-  }, [])
-
-  // 아직 한 번도 손으로 편집한 적 없으면, 지금 추천 코스(course.days)를 편집 가능한 형태로 복제해
-  // 그 자리에서 시작한다. name/location/assignedSlot 만 남기는 이유는 나머지(영업시간·사진 등)는
-  // placeByName 으로 다시 채워지기 때문 — course.days 의 스냅샷이 아니라 항상 최신 풀 데이터를 보여준다.
-  const editableDaysFromCourse = useCallback(
-    () =>
-      (course?.days || []).map((day) =>
-        // manual·mustVisit 플래그도 같이 넘긴다. 이게 빠지면 좌표 없는 장소(직접 적은 곳)가
-        // 거리 최적화 대상으로 들어가 시간대와 무관하게 맨 뒤로 밀려난다.
-        day.places.map((place) => ({
-          name: place.name,
-          location: place.location,
-          assignedSlot: place.assignedSlot,
-          manual: place.manual,
-          mustVisit: place.mustVisit,
-        })),
-      ),
-    [course],
-  )
-
-  // 코스 화면에서 "장소 추가"로 고른 장소(도시 풀에서 골랐거나, geocode 로 좌표만 확보한 곳)를
-  // 그 날 일정 맨 뒤에 붙인다. candidate: { name, location?, assignedSlot? }
-  const handleAddPlace = useCallback((dayIndex, candidate) => {
-    const base = currentTimelineDays.length ? currentTimelineDays : editableDaysFromCourse()
-    if (!base[dayIndex]) return
-    const next = base.map((list) => list.slice())
-    // manual: true 로 표시해 둔다 — 거리 최적화(optimizeRouteOrder)에는 안 넣고, 시간대 자리에
-    // 따로 끼워 넣기 위해 추천 코스 장소와 구분해야 한다 (insertManualBySlot 참고).
-    next[dayIndex] = [...next[dayIndex], { ...candidate, manual: true }]
-    handleTimelineDaysChange(next)
-  }, [currentTimelineDays, editableDaysFromCourse, handleTimelineDaysChange])
-
-  // 지금 보고 있는 날(selectedDay)에서 카드를 위/아래로 옮긴다. fromIndex/toIndex 는 화면에 보이는
-  // displayPlaces 기준 — 사용자가 실제로 보는 순서와 저장되는 순서가 항상 같아야 하므로 그대로 쓴다.
-  const handleMovePlace = useCallback((fromIndex, toIndex) => {
-    if (toIndex < 0 || toIndex >= displayPlaces.length || fromIndex === toIndex) return
-    const next = displayPlaces.map((place) => ({
-      name: place.name,
-      location: place.location,
-      assignedSlot: place.assignedSlot,
-      manual: place.manual,
-    }))
-    const [moved] = next.splice(fromIndex, 1)
-    next.splice(toIndex, 0, moved)
-
-    const baseDays = currentTimelineDays.length ? currentTimelineDays.map((list) => list.slice()) : editableDaysFromCourse()
-    if (!baseDays[selectedDay]) return
-    baseDays[selectedDay] = next
-    setManualOrderDays((prev) => {
-      const nextSet = new Set(prev)
-      nextSet.add(selectedDay)
-      return nextSet
-    })
-    handleTimelineDaysChange(baseDays)
-  }, [displayPlaces, currentTimelineDays, editableDaysFromCourse, selectedDay, handleTimelineDaysChange])
-
-  // 지금 보고 있는 날에서 카드를 하나 뺀다. index 는 onMovePlace와 마찬가지로 displayPlaces 기준.
-  const handleRemovePlace = useCallback((index) => {
-    if (index < 0 || index >= displayPlaces.length) return
-    const next = displayPlaces
-      .filter((_, i) => i !== index)
-      .map((place) => ({
-        name: place.name,
-        location: place.location,
-        assignedSlot: place.assignedSlot,
-        manual: place.manual,
-      }))
-
-    const baseDays = currentTimelineDays.length ? currentTimelineDays.map((list) => list.slice()) : editableDaysFromCourse()
-    if (!baseDays[selectedDay]) return
-    baseDays[selectedDay] = next
-    setManualOrderDays((prev) => {
-      const nextSet = new Set(prev)
-      nextSet.add(selectedDay)
-      return nextSet
-    })
-    handleTimelineDaysChange(baseDays)
-  }, [displayPlaces, currentTimelineDays, editableDaysFromCourse, selectedDay, handleTimelineDaysChange])
+  const { handleAddPlace, handleMovePlace, handleRemovePlace } = useTimelineEdits({
+    course,
+    displayPlaces,
+    selectedDay,
+    currentTimelineDays,
+    setCurrentTimelineDays,
+    setManualOrderDays,
+  })
 
 
   // ── 화면 그리기 ─────────────────────────────────────────────
@@ -732,105 +590,20 @@ function App() {
       </nav>
 
       {authOpen && !user && (
-        <>
-          {/* 뒤를 살짝 눌러 주는 막 — 클릭하면 닫힌다. 화면을 가리지 않을 만큼만 어둡게. */}
-          <div className="auth-backdrop" onClick={closeAuthPanel} aria-hidden="true" />
-          <section className="auth-panel" role="dialog" aria-modal="true" aria-label="로그인">
-            <div className="auth-card">
-              <button className="auth-close" type="button" onClick={closeAuthPanel} aria-label="닫기">
-                <svg viewBox="0 0 16 16" aria-hidden="true">
-                  <path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-                </svg>
-              </button>
-
-              <div className="auth-head">
-                <img src={balgilLogoMark} alt="" aria-hidden="true" className="auth-logo" />
-                <div className="auth-head-text">
-                  <p className="auth-welcome">다시 만나 반가워요</p>
-                  <p className="auth-sub">로그인하고 나만의 여행 기록을 이어가세요</p>
-                </div>
-              </div>
-
-              <div className="auth-tabs">
-                <button className="selected" type="button" aria-current="page">
-                  로그인
-                </button>
-                <button type="button" onClick={goToSignup}>
-                  회원가입
-                </button>
-              </div>
-
-              <form onSubmit={submitLogin}>
-                <label>
-                  <span className="auth-field-label">이메일</span>
-                  <input
-                    type="email"
-                    value={authEmail}
-                    onChange={(event) => setAuthEmail(event.target.value)}
-                    placeholder="travel@balgil.kr"
-                    autoComplete="email"
-                    required
-                  />
-                </label>
-                <label>
-                  <span className="auth-field-label">비밀번호</span>
-                  <input
-                    type="password"
-                    value={authPassword}
-                    onChange={(event) => setAuthPassword(event.target.value)}
-                    placeholder="6자 이상"
-                    autoComplete="current-password"
-                    minLength="6"
-                    required
-                  />
-                </label>
-                {authMessage && <p className="auth-message">{authMessage}</p>}
-                <button type="submit" disabled={authLoading}>
-                  {authLoading ? '처리 중...' : '로그인'}
-                </button>
-              </form>
-
-              <div className="auth-divider">
-                <span>또는</span>
-              </div>
-
-              <div className="auth-social">
-                <button
-                  type="button"
-                  className="auth-social-button is-google"
-                  onClick={signInWithGoogle}
-                  disabled={Boolean(socialLoading)}
-                >
-                  <svg className="auth-social-icon" viewBox="0 0 18 18" aria-hidden="true">
-                    <path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.92c1.7-1.57 2.68-3.88 2.68-6.62z" />
-                    <path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.92-2.26c-.8.54-1.84.86-3.04.86-2.34 0-4.32-1.58-5.03-3.7H.96v2.33A9 9 0 0 0 9 18z" />
-                    <path fill="#FBBC05" d="M3.97 10.72a5.4 5.4 0 0 1 0-3.44V4.95H.96a9 9 0 0 0 0 8.1l3.01-2.33z" />
-                    <path fill="#EA4335" d="M9 3.58c1.32 0 2.5.45 3.44 1.35l2.58-2.58C13.46.89 11.43 0 9 0A9 9 0 0 0 .96 4.95l3.01 2.33C4.68 5.16 6.66 3.58 9 3.58z" />
-                  </svg>
-                  {socialLoading === 'google' ? '구글로 연결 중...' : '구글로 계속하기'}
-                </button>
-                <button
-                  type="button"
-                  className="auth-social-button is-kakao"
-                  onClick={signInWithKakao}
-                  disabled={Boolean(socialLoading)}
-                >
-                  <svg className="auth-social-icon" viewBox="0 0 18 18" aria-hidden="true">
-                    <path fill="#3C1E1E" d="M9 1.5c-4.14 0-7.5 2.6-7.5 5.82 0 2.06 1.38 3.87 3.46 4.9-.15.53-.55 1.98-.63 2.29-.1.38.14.38.3.27.12-.08 1.9-1.28 2.67-1.8.55.08 1.12.13 1.7.13 4.14 0 7.5-2.6 7.5-5.79S13.14 1.5 9 1.5z" />
-                  </svg>
-                  {socialLoading === 'kakao' ? '카카오로 연결 중...' : '카카오로 계속하기'}
-                </button>
-              </div>
-
-              <p className="auth-hint">
-                아직 계정이 없으신가요?{' '}
-                <button type="button" className="auth-link" onClick={goToSignup}>
-                  회원가입하기
-                </button>
-              </p>
-            </div>
-          </section>
-        </>
+        <AuthPanel
+          email={authEmail}
+          onChangeEmail={setAuthEmail}
+          password={authPassword}
+          onChangePassword={setAuthPassword}
+          message={authMessage}
+          loading={authLoading}
+          socialLoading={socialLoading}
+          onSubmit={submitLogin}
+          onGoogle={signInWithGoogle}
+          onKakao={signInWithKakao}
+          onClose={closeAuthPanel}
+          onGoSignup={goToSignup}
+        />
       )}
 
       {needsProfile ? (
@@ -971,124 +744,43 @@ function App() {
           onPickDestination={goToDestinations}
         />
       ) : (
-        <section className="course-screen">
-          <div className="course-controls">
-            <div className="course-ctl course-ctl-dest">
-              <span className="course-ctl-label">목적지</span>
-              <span className="course-dest-input">
-                <span className="course-dest-pin" aria-hidden="true"><Icon type="pin" /></span>
-                <input value={pickedDestination || destination || cityKey} readOnly aria-label="목적지" />
-                <button type="button" onClick={() => setScreen('destinations')} aria-label="목적지 변경">×</button>
-              </span>
-            </div>
-            <div className="course-ctl course-ctl-theme">
-              <span className="course-ctl-label">여행 테마</span>
-              <div className="course-theme-row">
-                <div className="course-theme-chips" role="group" aria-label="여행 테마">
-                  {journeyThemes.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      className={journeyTheme === item.id ? 'course-theme-chip is-active' : 'course-theme-chip'}
-                      onClick={() => setJourneyTheme(item.id)}
-                    >
-                      <span className="course-theme-chip-ic" aria-hidden="true"><Icon type={item.icon} /></span>
-                      {item.label}
-                    </button>
-                  ))}
-                </div>
-                <button type="button" className="course-save-button" onClick={saveCourse}>
-                  <span className="course-save-button-ic" aria-hidden="true"><Icon type="bookmark" /></span>
-                  {saveState}
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* 코스를 짜면서 생긴 안내(휴무로 뺀 곳, 비 오는 날 실내 위주, 위치를 못 찾은 필수 방문 등).
-              buildCourse 가 만들어 두기만 하고 화면에 나오지 않던 것을 여기서 보여 준다 —
-              "왜 이렇게 나왔는지"를 알려 주지 않으면 앱이 빠뜨린 것으로 오해하게 된다. */}
-          {(course?.notices || []).length > 0 && (
-            <div className="course-notices">
-              <ul className="course-notice">
-                {course.notices.map((text) => (
-                  <li key={text}>{text}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          {/* 출발지·숙소(startAnchor·endAnchor)는 들르는 장소가 아니라 하루의 시작점·끝점이라
-              타임라인 위아래에 고정 카드로만 보여 준다. 코스 장소 목록(displayPlaces)에는
-              넣지 않는다 — 넣으면 지도에 같은 지점이 번호 마커로 한 번 더 찍히고,
-              거리 최적화 대상이 돼 앵커로 고정해 둔 의미가 사라진다. */}
-          <CourseDetail
-            day={{
-              no: selectedDay + 1,
-              date: formatShortDate(addDaysISO(tripStartDate, selectedDay)),
-              region: pickedDestination || cityKey,
-            }}
-            days={course.days.map((_, d) => ({ label: formatShortDate(addDaysISO(tripStartDate, d)) }))}
-            activeDay={selectedDay}
-            onSelectDay={(d) => {
-              setSelectedDay(d)
-              setSelectedPlace(0)
-            }}
-            places={coursePlaces}
-            routes={courseRoutes}
-            selectedIndex={safeSelectedPlace}
-            onPickPlace={(index) => selectPlace(index)}
-            onMovePlace={handleMovePlace}
-            onRemovePlace={handleRemovePlace}
-            pool={cityData?.pool || []}
-            excludeNames={usedPlaceNames}
-            onAddPlace={(candidate) => handleAddPlace(selectedDay, candidate)}
-            onGeocode={fetchGeocode}
-            startAnchor={
-              routeStartPoint
-                ? { name: routeStartPoint.label, address: routeStartPoint.address, kind: 'origin' }
-                : null
-            }
-            endAnchor={
-              routeEndPoint
-                ? {
-                    name: routeEndPoint.label,
-                    address: routeEndPoint.address,
-                    kind: routeEndPoint.isLodging ? 'lodging' : 'return',
-                  }
-                : null
-            }
-            moveLabel={transport}
-            transport={transport}
-            onChangeTransport={setTransport}
-            transportLocked={Boolean(fixedTransportOf(journeyTheme))}
-            onZoomIn={() => zoomMap(-1)}
-            onZoomOut={() => zoomMap(1)}
-            onRecenter={recenterMap}
-            actions={{
-              onShare: shareCourse,
-              shareLabel: copyState,
-              onOpenMap: mapUrl ? () => window.open(mapUrl, '_blank', 'noopener') : undefined,
-            }}
-            mapSlot={
-              <KakaoRouteMap
-                course={course}
-                places={displayPlaces}
-                origin={routeStartPoint}
-                endPoint={routeEndPoint}
-                transport={transport}
-                selectedPlace={safeSelectedPlace}
-                selectPulse={selectPulse}
-                onSelectPlace={selectPlace}
-                onRouteReady={handleRouteReady}
-                onMapReady={(map) => {
-                  mapInstRef.current = map
-                }}
-              />
-            }
-          />
-
-        </section>
+        <CourseScreen
+          destinationLabel={pickedDestination || destination || cityKey}
+          onChangeDestination={() => setScreen('destinations')}
+          journeyTheme={journeyTheme}
+          onChangeTheme={setJourneyTheme}
+          saveState={saveState}
+          onSave={saveCourse}
+          course={course}
+          selectedDay={selectedDay}
+          tripStartDate={tripStartDate}
+          regionLabel={pickedDestination || cityKey}
+          onSelectDay={(d) => {
+            setSelectedDay(d)
+            setSelectedPlace(0)
+          }}
+          coursePlaces={coursePlaces}
+          courseRoutes={courseRoutes}
+          displayPlaces={displayPlaces}
+          selectedPlace={safeSelectedPlace}
+          selectPulse={selectPulse}
+          onSelectPlace={selectPlace}
+          onMovePlace={handleMovePlace}
+          onRemovePlace={handleRemovePlace}
+          onAddPlace={(candidate) => handleAddPlace(selectedDay, candidate)}
+          pool={cityData?.pool || []}
+          cityCenter={cityData?.center}
+          usedPlaceNames={usedPlaceNames}
+          routeStartPoint={routeStartPoint}
+          routeEndPoint={routeEndPoint}
+          transport={transport}
+          onChangeTransport={setTransport}
+          transportLocked={Boolean(fixedTransportOf(journeyTheme))}
+          onShare={shareCourse}
+          shareLabel={copyState}
+          mapUrl={mapUrl}
+          onRouteReady={handleRouteReady}
+        />
       )}
       </div>
     </main>
