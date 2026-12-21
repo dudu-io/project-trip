@@ -37,6 +37,7 @@ import { allDestinations, destinationCatalog, destinationGroups } from './data/d
 import { buildCourse } from './lib/course.js'
 import { formatClock, scheduleDay } from './lib/schedule.js'
 import { durationLabelFromNights, nightsBetween, todayISO } from './lib/datetime.js'
+import { nextStepForIntent, planDates } from './lib/tripIntent.js'
 import { useAuth } from './hooks/useAuth.js'
 import { useScreenNavigation } from './hooks/useScreenNavigation.js'
 import { useTimelineEdits } from './hooks/useTimelineEdits.js'
@@ -401,6 +402,25 @@ function App() {
     slideTo('themes')
   }
 
+  // 홈의 "한 문장으로 말해 보세요"에서 알아들은 조건을 한꺼번에 넣고, 아직 비어 있는
+  // 첫 단계(테마 → 예산 → 날짜 → 출발지)로 보낸다. 여행지는 TripIntentBox 가 정해서 넘긴다.
+  const applyTripIntent = (intent) => {
+    const dates = planDates(intent, todayISO())
+    resetTripDraft()
+    setDestinationError('')
+    setDestination(intent.destination)
+    setPickedDestination(intent.destination)
+    setJourneyTheme(intent.theme || '')
+    if (intent.budget) setBudget(intent.budget)
+    if (intent.transport) setTransport(intent.transport)
+    setTripStartDate(dates.startDate)
+    setTripEndDate(dates.endDate)
+    setDuration(dates.durationLabel)
+    setMustVisit(intent.mustVisit || [])
+    setDayStartTime('09:30')
+    slideTo(nextStepForIntent(intent))
+  }
+
   // "오늘의 추천 AI 코스" 시작 -> 오늘의 도시·테마를 미리 넣고 예산 선택부터.
   const startTodayCourse = () => {
     resetTripDraft()
@@ -732,6 +752,7 @@ function App() {
           todayCity={todayCity}
           todayCourse={todayCourse}
           todayStatus={todayStatus}
+          onApplyIntent={applyTripIntent}
           onChangeDestination={changeDestinationInput}
           onPickCity={pickDestination}
           onRetryToday={retryTodayPool}
