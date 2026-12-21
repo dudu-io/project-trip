@@ -22,8 +22,9 @@
 // 쓰는 곳: server/app.js (캐시에 없는 새 장소를 저장하기 직전)
 // ─────────────────────────────────────────────────────────────
 
-import { GoogleGenAI, Type } from '@google/genai'
+import { Type } from '@google/genai'
 import { mapLimit } from './concurrency.js'
+import { GEMINI_MODEL, generateWithRetry } from './gemini.js'
 
 const THEME_VALUES = ['step', 'mood', 'sns', 'view', 'food']
 const BUDGET_VALUES = ['저예산', '보통', '프리미엄']
@@ -55,36 +56,6 @@ const RESPONSE_SCHEMA = {
     },
   },
   required: ['places'],
-}
-
-let client
-function getClient() {
-  if (!process.env.GEMINI_API_KEY) throw new Error('GEMINI_API_KEY가 설정되지 않았어요.')
-  if (!client) client = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY })
-  return client
-}
-
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-
-// 다시 시도할 가치가 있는 실패인지 판단한다.
-// 429(호출 한도)·5xx(서버 과부하)는 잠시 뒤 성공할 수 있지만,
-// 400(잘못된 요청) 같은 것은 몇 번을 보내도 똑같이 실패한다.
-function isRetryableError(error) {
-  return error?.status === 429 || error?.status >= 500 || /rate limit|overloaded|resource_exhausted|fetch failed/i.test(error?.message || '')
-}
-
-// 지수 백오프 재시도 — 2초, 4초로 간격을 늘려 가며 최대 3번 시도한다.
-// 곧바로 다시 보내면 과부하 상태를 더 악화시키기만 한다.
-async function generateWithRetry(params, maxAttempts = 3) {
-  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-    try {
-      return await getClient().models.generateContent(params)
-    } catch (error) {
-      if (!isRetryableError(error) || attempt === maxAttempts) throw error
-      await sleep(attempt * 2000)
-    }
-  }
-  throw new Error('Gemini 요청을 완료하지 못했어요.')
 }
 
 // 한 번에 보내는 장소 수. 장소당 2문장을 받아오므로 너무 크면 응답이 길어져
@@ -134,7 +105,7 @@ async function enrichBatch(places) {
     .join('\n')
 
   const response = await generateWithRetry({
-    model: 'gemini-3.6-flash',
+    model: GEMINI_MODEL,
     contents: [
       '아래 국내 여행 장소 목록 각각에 대해 여행 코스 추천 앱에 쓸 텍스트를 만들어줘.',
       '- reason: 이 장소를 추천하는 이유 1문장 (해요체, 과장 없이 담백하게)',
