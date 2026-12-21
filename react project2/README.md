@@ -55,6 +55,7 @@
 ## 핵심 기능
 
 **코스 생성**
+- 홈에서 "다음 주 토요일 부모님이랑 경주 1박 2일, 한정식은 꼭"처럼 **한 문장으로 적으면** 여행지·날짜·기간·테마·예산·교통편·꼭 갈 곳을 알아듣고, 칩으로 확인받은 뒤 아직 안 정한 단계부터 이어 간다
 - 여행지 40곳(대표 10곳 + 지역별 30곳), 테마 5종, 예산 3단계, 교통편 3종 조합
 - 당일 ~ 3박 4일까지 일수별 코스. 날짜가 달라도 같은 장소를 두 번 넣지 않는다
 - "꼭 가고 싶은 곳"을 직접 입력하면 가중치를 크게 줘서 코스에 반드시 포함시킨다
@@ -119,6 +120,13 @@ Gemini에 장소 목록을 주고 추천 이유·주의사항·테마 태그를 
 
 배치 크기도 실측으로 정했다 — 한 번에 70곳을 보내면 응답이 잘리거나 503을 맞고,
 40곳은 안정적으로 성공한다. 429·5xx는 지수 백오프로 3회까지 재시도한다.
+
+홈의 "한 문장으로 말해 보세요"([`server/tripIntent.js`](server/tripIntent.js))도 같은 방식이다.
+LLM에게는 **칸 채우기만** 맡기고 코스는 지금처럼 실제 장소 풀에서 짜므로, 모델이 없는 가게를 지어내 코스에 넣을 길이 없다.
+여행지는 지원하는 40곳 이름을 `enum`으로 주고, 답이 와도 `normalizeTripIntent`가 한 번 더 걸러
+목록 밖 값·지난 날짜·1년 넘게 뒤 날짜·너무 긴 글은 버리고 빈칸으로 둔다. 빈칸은 그 단계 화면에서 직접 고른다.
+"다음 주 토요일" 같은 말을 풀 수 있게 프롬프트에 한국 기준 오늘 날짜와 요일을 넣고,
+사람이 기다리는 요청이라 재시도는 한 번만 한다. 같은 날 같은 문장은 메모리 캐시로 다시 묻지 않는다.
 
 ### 4. 외부 API가 하나 죽어도 앱이 죽지 않게
 
@@ -260,7 +268,7 @@ erDiagram
 | 인증 | Supabase Auth | 이메일 + 카카오·구글 OAuth를 직접 구현하지 않고 확보 |
 | LLM | Gemini (`@google/genai`) | 구조화 출력(`responseSchema`) 지원 + 무료 티어 |
 | 린트 | ESLint 10 (flat config) | 현재 경고 0 |
-| 테스트 | Vitest | 코스 생성·시간표·동선 계산·지역 필터·휴무일 해석·일정 검사·사진 압축 계산·회원 탈퇴 등 218개. 커뮤니티 글 삭제는 가짜 DB로 트랜잭션 묶음을 검사한다. `vite.config.js` 의 Express 플러그인이 딸려 오지 않게 설정을 분리 |
+| 테스트 | Vitest | 코스 생성·시간표·동선 계산·지역 필터·휴무일 해석·일정 검사·사진 압축 계산·회원 탈퇴·문장 입력 조건 거르기 등 239개. 커뮤니티 글 삭제는 가짜 DB로 트랜잭션 묶음을 검사한다. `vite.config.js` 의 Express 플러그인이 딸려 오지 않게 설정을 분리 |
 
 **Tailwind를 전면 도입하지 않은 이유** — 기존 화면은 전부 손으로 쓴 CSS(`src/styles/` 아래 화면별 파일)로 스타일링돼 있었고,
 Tailwind는 나중에 만든 "코스 상세" 화면 하나에만 필요했다. 전역 도입은 기존 화면을 깨뜨리므로
@@ -372,10 +380,12 @@ react project2/
 │  └─ data/                여행지 40곳 · 테마·예산·교통 옵션
 ├─ server/
 │  ├─ app.js               Express 앱 조립 + 미들웨어, routes/ 에 도메인별 라우트
-│  ├─ routes/              profile · trips · community · directions · coursePool · misc
+│  ├─ routes/              profile · trips · community · directions · coursePool · tripIntent · misc
 │  ├─ authMiddleware.js    Supabase 액세스 토큰 검증
 │  ├─ placeCache.js        stale-while-revalidate 캐시
+│  ├─ gemini.js            Gemini 클라이언트 · 재시도 (placeEnrich · tripIntent 가 같이 씀)
 │  ├─ placeEnrich.js       Gemini 구조화 출력
+│  ├─ tripIntent.js        문장 → 여행 조건 (Gemini + 값 다시 거르기)
 │  ├─ tourApi.js / kakaoLocal.js / googlePlaces.js / odsay.js / ors.js / weather.js / naverTrend.js
 │  └─ concurrency.js       동시 호출 제한 · fetch 타임아웃
 ├─ prisma/schema.prisma    Profile · SavedCourse · PlaceCache · CoursePost/Review/Like
@@ -401,7 +411,7 @@ react project2/
 | 한계 | 현재 상태 | 계획 |
 |---|---|---|
 | 코스 편집 결과가 서버에 없다 | 브라우저 로컬 스냅샷으로 새로고침만 견딘다. 기기를 바꾸면 사라진다 | 서버 저장으로 승격 (ROADMAP 0단계) |
-| 레이트 리밋 공유 저장소가 선택 사항이다 | `/api` 전체 IP당 분당 200회, Gemini 를 쓰는 `/api/course-pool` 은 분당 10회. Upstash 환경변수가 없으면 카운터가 메모리라 서버리스 인스턴스마다 따로 센다 | 배포 환경에는 Upstash Redis 연결 (위 배포 절 참고) |
+| 레이트 리밋 공유 저장소가 선택 사항이다 | `/api` 전체 IP당 분당 200회, Gemini 를 쓰는 `/api/course-pool`·`/api/trip-intent` 는 각각 분당 10회. Upstash 환경변수가 없으면 카운터가 메모리라 서버리스 인스턴스마다 따로 센다 | 배포 환경에는 Upstash Redis 연결 (위 배포 절 참고) |
 | 테스트가 순수 함수 위주다 | `src/lib` 와 서버 지역 필터, 글 삭제 트랜잭션 외에 서버 라우트·React 화면·DB 조회(`communityStore` 의 검색 조건 등)는 테스트가 없다 | 서버 쪽 `buildWhere` 분리 후 테스트, 화면은 컴포넌트 테스트 |
 | 동선 최적화가 직선거리 기준 | 하루 4~8곳 규모에서는 충분 | 자차 모드는 이미 실측 경로로 보정 |
 
