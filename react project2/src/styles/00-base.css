@@ -401,3 +401,25 @@ button {
   transform: translate(3px, 3px);
 }
 
+
+/* 나중에 불러오는 화면(React.lazy)을 받는 동안 잠깐 보이는 자리.
+   미리 받아 둔 경우엔 거의 바로 넘어가므로, 문구가 깜빡 튀지 않게 0.3초가 지나도
+   아직 받는 중일 때만 살며시 나타나게 한다. */
+.screen-loading {
+  margin: 0;
+  padding: 120px 20px;
+  color: var(--muted);
+  font-size: 14px;
+  text-align: center;
+  animation: screen-loading-in 240ms ease-out 300ms both;
+}
+
+@keyframes screen-loading-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* 움직임을 줄이는 설정에서는 서서히 나타나지 않고, 기다린 뒤 바로 보인다. */
+  .screen-loading { animation-duration: 1ms; }
+}
