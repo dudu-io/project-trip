@@ -7,6 +7,7 @@
 //
 // 담당 영역
 //   장소 풀·썸네일·트렌드    fetchCityPool · fetchCityThumbnails · fetchCityTrends
+//   문장 → 여행 조건        fetchTripIntent
 //   날씨                     fetchWeather · fetchWeatherForecast
 //   위치                     fetchGeocode
 //   길찾기(교통 모드별 3종)  fetchCarRoute · fetchTransitRoute · fetchWalkRoute
@@ -37,6 +38,21 @@ export async function fetchCityPool(cityName) {
   const data = await response.json().catch(() => null)
   if (!response.ok || !data?.pool) throw new Error(data?.message || '여행지 정보를 가져오지 못했어요.')
   return data
+}
+
+// 한 문장("다음 주 토요일 경주 1박 2일")을 여행 조건으로 바꿔 받는다 (Gemini, server/tripIntent.js 경유).
+// 모르는 칸은 null 로 온다. signal 로 중간에 취소할 수 있다.
+export async function fetchTripIntent(text, { signal } = {}) {
+  const response = await fetch(`${apiBaseUrl}/api/trip-intent`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify({ text }),
+    signal,
+  })
+  const data = await response.json().catch(() => null)
+  if (!response.ok || !data?.intent) throw new Error(data?.message || '문장을 알아듣지 못했어요. 직접 골라 주세요.')
+  return data.intent
 }
 
 // 여행지 카드 썸네일용 대표 사진 (한국관광공사 TourAPI, server/tourApi.js 경유).

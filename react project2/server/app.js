@@ -21,6 +21,7 @@
 //   server/routes/community.js    /api/community             (읽기 optionalAuth · 쓰기 requireAuth)
 //   server/routes/directions.js   /api/directions/*          (인증 없음, 길찾기 프록시)
 //   server/routes/coursePool.js   /api/course-pool           (인증 없음, 장소 풀 생성·캐싱)
+//   server/routes/tripIntent.js   /api/trip-intent           (인증 없음, 문장 → 여행 조건, Gemini)
 //   server/routes/misc.js         그 밖의 프록시(사진·썸네일·트렌드·날씨·지오코딩·주차장)
 //
 // 인증은 세션이나 쿠키가 아니라 Supabase 액세스 토큰으로 한다.
@@ -39,6 +40,7 @@ import { router as tripsRoutes } from './routes/trips.js'
 import { router as communityRoutes } from './routes/community.js'
 import { router as directionsRoutes } from './routes/directions.js'
 import { router as coursePoolRoutes } from './routes/coursePool.js'
+import { router as tripIntentRoutes } from './routes/tripIntent.js'
 import { router as miscRoutes } from './routes/misc.js'
 
 // 로컬 개발에서 브라우저가 localhost 로 접속하든 127.0.0.1 로 접속하든 허용되도록
@@ -81,12 +83,15 @@ const limiter = (limit, name) =>
   })
 app.use('/api', limiter(200, 'api'))
 app.use('/api/course-pool', limiter(10, 'course-pool'))
+// 문장 입력은 한 번에 Gemini 한 번이라, 버튼 연타로 무료 한도를 다 쓰지 않게 따로 낮게 둔다.
+app.use('/api/trip-intent', limiter(10, 'trip-intent'))
 
 app.use(profileRoutes)
 app.use(tripsRoutes)
 app.use(communityRoutes)
 app.use(directionsRoutes)
 app.use(coursePoolRoutes)
+app.use(tripIntentRoutes)
 app.use(miscRoutes)
 
 // 라우트에서 잡히지 않은 오류를 HTML 대신 JSON 으로 돌려준다 (반드시 라우트 뒤에).

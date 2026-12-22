@@ -4,6 +4,7 @@
 // 앱을 열면 보이는 종이 다이어리 느낌의 화면. 두 갈래 진입로를 준다.
 //   1) 여행지를 직접 고르기 → 조건 선택 흐름으로
 //   2) "오늘의 추천" 코스를 바로 보기 → 조건 없이 완성된 코스로
+// 1번에는 한 문장으로 조건을 한꺼번에 적는 입력칸(TripIntentBox)도 붙어 있다.
 //
 // 2번이 있는 이유: 처음 온 사람에게 "조건 고르기"부터 시키면 이 앱이
 // 무엇을 만들어 주는지 보기까지 단계가 너무 많다. 결과를 먼저 보여 준다.
@@ -14,6 +15,7 @@
 import { useMemo, useState } from 'react'
 import { formatClock } from '../lib/schedule.js'
 import { allDestinations, destinationCatalog } from '../data/destinations.js'
+import TripIntentBox from './TripIntentBox.jsx'
 
 // 자동완성 후보를 이 개수까지만 보여준다 — 다 보여주면 스크롤이 길어져 오히려 고르기 번거롭다.
 const SUGGEST_LIMIT = 8
@@ -40,6 +42,7 @@ export default function TravelSketchHome({
   todayCity,
   todayCourse,
   todayStatus,
+  onApplyIntent,
   onChangeDestination,
   onPickCity,
   onRetryToday,
@@ -138,6 +141,8 @@ export default function TravelSketchHome({
           </button>
         </div>
         {destinationError && <p className="origin-message diary-dest-error">{destinationError}</p>}
+
+        <TripIntentBox onApply={onApplyIntent} />
 
         <div className="diary-cards">
           {featuredCities.map((city) => (
