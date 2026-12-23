@@ -61,6 +61,7 @@ export function useTimelineEdits({
       location: place.location,
       assignedSlot: place.assignedSlot,
       manual: place.manual,
+      mustVisit: place.mustVisit,
     }))
     const [moved] = next.splice(fromIndex, 1)
     next.splice(toIndex, 0, moved)
@@ -86,6 +87,7 @@ export function useTimelineEdits({
         location: place.location,
         assignedSlot: place.assignedSlot,
         manual: place.manual,
+        mustVisit: place.mustVisit,
       }))
 
     const baseDays = currentTimelineDays.length ? currentTimelineDays.map((list) => list.slice()) : editableDaysFromCourse()
