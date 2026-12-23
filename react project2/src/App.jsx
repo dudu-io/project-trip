@@ -312,6 +312,7 @@ function App() {
     dayStartMin,
     course,
     placeByName,
+    arrangedDays,
     displayPlaces,
     allDaysScheduled,
     usedPlaceNames,
@@ -840,6 +841,20 @@ function App() {
           shareLabel={copyState}
           mapUrl={mapUrl}
           onRouteReady={handleRouteReady}
+          editContext={{
+            arrangedDays,
+            placeByName,
+            anchors: courseAnchors,
+            manualOrderDays,
+            dayStartMin,
+            currentTimelineDays,
+            // 말로 고친 결과를 통째로 넣고, 바뀐 날을 바로 보여 준다.
+            onApplyDays: (days, day) => {
+              setCurrentTimelineDays(days)
+              setSelectedDay(day)
+              setSelectedPlace(0)
+            },
+          }}
         />
       )}
       </Suspense>
