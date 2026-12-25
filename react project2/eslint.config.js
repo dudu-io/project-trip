@@ -14,7 +14,7 @@ import globals from 'globals'
 import reactHooks from 'eslint-plugin-react-hooks'
 
 export default [
-  { ignores: ['dist/**', 'node_modules/**', 'src/assets/**'] },
+  { ignores: ['dist/**', 'dist-e2e/**', 'node_modules/**', 'src/assets/**'] },
 
   // 브라우저에서 도는 프런트엔드 코드
   {
@@ -44,6 +44,20 @@ export default [
       ecmaVersion: 2023,
       sourceType: 'module',
       globals: { ...globals.node },
+    },
+    rules: {
+      ...js.configs.recommended.rules,
+      'no-unused-vars': ['warn', { argsIgnorePattern: '^_' }],
+    },
+  },
+
+  // 화면 검사 — Node 에서 돌지만 page.evaluate 안의 코드는 브라우저에서 실행된다
+  {
+    files: ['e2e/**/*.js', 'playwright.config.js'],
+    languageOptions: {
+      ecmaVersion: 2023,
+      sourceType: 'module',
+      globals: { ...globals.node, ...globals.browser },
     },
     rules: {
       ...js.configs.recommended.rules,
