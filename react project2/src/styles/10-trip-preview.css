@@ -556,6 +556,10 @@
   .course-dest-input {
     width: 100%;
   }
+  /* 그리드 칸은 기본적으로 안쪽 입력칸의 기본 너비보다 작아지지 않아서, 좁은 휴대폰에서 화면 밖으로 넘친다. */
+  .course-ctl-dest {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 

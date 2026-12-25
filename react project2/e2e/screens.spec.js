@@ -35,6 +35,12 @@ for (const [device, viewport] of [['컴퓨터', { width: 1280, height: 900 }], [
       await expect(page.getByText(/^\d{2}:\d{2} 도착$/)).toHaveCount(4)
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
       expect(overflow).toBeLessThanOrEqual(0)
+      // 넘친 부분이 잘려서 가려지면 위 검사로는 안 잡히므로, 목적지 칸은 화면 안에 다 들어오는지 직접 잰다.
+      // 코스 화면은 옆에서 미끄러져 들어오므로 자리를 잡을 때까지 기다린다.
+      await expect.poll(async () => {
+        const box = await page.locator('.course-dest-input').boundingBox()
+        return box.x + box.width
+      }).toBeLessThanOrEqual(viewport.width - 10)
       expect(errors).toEqual([])
     })
   })
