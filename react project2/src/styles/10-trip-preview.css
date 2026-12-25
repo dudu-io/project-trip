@@ -558,3 +558,51 @@
   }
 }
 
+
+/* 자동 저장이 멈췄을 때의 안내 (TripSyncNotice.jsx) */
+.trip-sync-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin: 0 clamp(16px, 3vw, 44px) 12px;
+  padding: 12px 16px;
+  border: 1.5px solid var(--amber-dark);
+  border-radius: 12px;
+  background: #fff2df;
+  color: #4a3312;
+}
+.trip-sync-notice p {
+  flex: 1 1 260px;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+.trip-sync-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.trip-sync-actions button {
+  min-height: 40px;
+  padding: 8px 16px;
+  border: 1.5px solid #bd6d22;
+  border-radius: 999px;
+  background: var(--paper-strong);
+  color: #3a2410;
+  font-size: 14px;
+  font-weight: 700;
+}
+.trip-sync-actions button.is-primary {
+  background: #f1b26f;
+}
+.trip-sync-actions button:focus-visible {
+  outline: 2px solid #3a2410;
+  outline-offset: 3px;
+}
+.trip-sync-actions button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}

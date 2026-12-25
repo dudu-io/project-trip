@@ -75,7 +75,8 @@
 
 **계정과 공유**
 - Supabase Auth 기반 이메일 가입 + 카카오·구글 소셜 로그인
-- "내 여행"에 코스 저장 → 다시 열어보기 / 다시 계획하기
+- "내 여행"에 코스 저장 → 그 뒤로 고친 내용은 자동 저장, 다른 기기에서 "이어서 편집하기" / 같은 조건으로 다시 계획하기
+- 두 기기가 같은 여행을 고쳐 부딪히면 말없이 덮어쓰지 않고, 어느 쪽을 남길지 물어본다
 - 커뮤니티에 코스 공유, 후기 작성, 좋아요
 - 커뮤니티 조건 검색: 검색어 · 여행지 · 기간 · 예산 · 교통편 · 테마 · 사진 유무를 AND 로 조합하고, 개수(total)까지 서버에서 걸러서 센다
 
@@ -139,8 +140,8 @@ LLM에게는 **칸 채우기만** 맡기고 코스는 지금처럼 실제 장소
 
 ### 5. 키를 브라우저에 내보내지 않기
 
-외부 API 키 중 **브라우저에 노출되는 것은 카카오맵 JavaScript 키와 Supabase anon 키뿐**이다
-(둘 다 공개 전제로 설계된 키). 나머지는 전부 서버에서만 쓰고 프록시 엔드포인트로 중계한다.
+외부 API 키 중 **브라우저에 노출되는 것은 카카오맵 JavaScript 키, Supabase anon 키, ODsay 웹 키뿐**이다
+(셋 다 공개를 전제로 한 키. 카카오맵과 ODsay 웹 키는 등록한 사이트 주소에서만 동작한다). 나머지는 전부 서버에서만 쓰고 프록시 엔드포인트로 중계한다.
 
 Google Places 사진도 키가 필요해서, 키를 내보내는 대신 `/api/place-photo`가 실제 이미지 주소를
 받아 302로 리다이렉트한다. 이때 서버가 임의 URL로 요청을 날리는 SSRF를 막기 위해
@@ -268,7 +269,8 @@ erDiagram
 | 인증 | Supabase Auth | 이메일 + 카카오·구글 OAuth를 직접 구현하지 않고 확보 |
 | LLM | Gemini (`@google/genai`) | 구조화 출력(`responseSchema`) 지원 + 무료 티어 |
 | 린트 | ESLint 10 (flat config) | 현재 경고 0 |
-| 테스트 | Vitest | 코스 생성·시간표·동선 계산·지역 필터·휴무일 해석·일정 검사·사진 압축 계산·회원 탈퇴·문장 입력 조건 거르기 등 239개. 커뮤니티 글 삭제는 가짜 DB로 트랜잭션 묶음을 검사한다. `vite.config.js` 의 Express 플러그인이 딸려 오지 않게 설정을 분리 |
+| 테스트 | Vitest | 코스 생성·시간표·동선 계산·지역 필터·휴무일 해석·일정 검사·사진 압축 계산·회원 탈퇴·문장 입력 조건 거르기·자동 저장 등 262개. 커뮤니티 글 삭제는 가짜 DB로 트랜잭션 묶음을 검사한다. `vite.config.js` 의 Express 플러그인이 딸려 오지 않게 설정을 분리 |
+| 화면 검사 | Playwright | 빌드한 앱을 진짜 크롬에서 눌러 보는 검사 11개 — 조건 선택부터 코스까지, 두 기기 이어서 편집과 충돌, 대중교통 지도. 서버·외부 API는 가짜 응답이라 키가 필요 없다 |
 
 **Tailwind를 전면 도입하지 않은 이유** — 기존 화면은 전부 손으로 쓴 CSS(`src/styles/` 아래 화면별 파일)로 스타일링돼 있었고,
 Tailwind는 나중에 만든 "코스 상세" 화면 하나에만 필요했다. 전역 도입은 기존 화면을 깨뜨리므로
@@ -327,6 +329,7 @@ http://localhost:5173 으로 접속한다. 포트는 5173으로 고정돼 있다
 | `npm run server` | 백엔드만 따로 4000 포트에 띄운다 |
 | `npm run lint` | ESLint (현재 경고 0) |
 | `npm test` | Vitest 유닛 테스트 (`src/lib/*.test.js`, `server/*.test.js`) |
+| `npm run test:e2e` | 화면 검사 (`e2e/*.spec.js`). 처음 한 번 `npx playwright install chromium` 필요 |
 | `npm run db:studio` | Prisma Studio 로 DB 열기 |
 | `npm run db:prewarm` | 주요 도시의 장소 캐시를 미리 채운다 |
 | `npm run db:clear-places` | `PlaceCache` 비우기 |
@@ -355,8 +358,10 @@ http://localhost:5173 으로 접속한다. 포트는 5173으로 고정돼 있다
   거의 안 걸린다. Vercel Marketplace에서 Upstash Redis를 연결해 `UPSTASH_REDIS_REST_URL`·`UPSTASH_REDIS_REST_TOKEN`을
   (또는 연동이 넣어 주는 `KV_REST_API_URL`·`KV_REST_API_TOKEN`을) 넣으면 카운터를 공유한다(`server/rateLimitStore.js`). 없으면 메모리로 동작하고, 저장소 오류 때는 제한 없이 통과시킨다.
 
-**배포 환경의 한계** — ODsay 서버 키는 등록한 IP에서만 동작하는데 Vercel 함수는 IP가
-고정되지 않아 대중교통 경로가 실패한다. 커뮤니티 사진은 Vercel 요청 한도(4.5MB)에 걸리지 않도록
+**배포 환경에서 다르게 하는 것** — ODsay 서버 키는 등록한 IP에서만 동작하는데 Vercel 함수는 IP가
+고정되지 않는다. 그래서 `VITE_ODSAY_WEB_KEY`(ODsay 웹 키)를 넣으면 브라우저가 직접 조회한다
+([`src/lib/odsayWeb.js`](src/lib/odsayWeb.js), 발급 방법은 [`.env.example`](.env.example)).
+이 키가 없으면 대중교통 경로는 직선으로 나오고, 화면에 예상값이라고 알린다. 커뮤니티 사진은 Vercel 요청 한도(4.5MB)에 걸리지 않도록
 브라우저에서 긴 쪽 1600px로 줄인 뒤([`src/lib/imageCompress.js`](src/lib/imageCompress.js)),
 한 요청이 4MB를 넘지 않게 나눠 보낸다.
 
@@ -410,9 +415,9 @@ react project2/
 
 | 한계 | 현재 상태 | 계획 |
 |---|---|---|
-| 코스 편집 결과가 서버에 없다 | 브라우저 로컬 스냅샷으로 새로고침만 견딘다. 기기를 바꾸면 사라진다 | 서버 저장으로 승격 (ROADMAP 0단계) |
+| 저장하지 않은 코스는 그 기기에만 있다 | "저장"을 한 번 눌러야 자동 저장과 기기 간 이어보기가 시작된다. 그 전에는 브라우저 로컬 스냅샷으로 새로고침만 견딘다 | 읽기 전용 공유 링크 (ROADMAP 1단계) |
 | 레이트 리밋 공유 저장소가 선택 사항이다 | `/api` 전체 IP당 분당 200회, Gemini 를 쓰는 `/api/course-pool`·`/api/trip-intent` 는 각각 분당 10회. Upstash 환경변수가 없으면 카운터가 메모리라 서버리스 인스턴스마다 따로 센다 | 배포 환경에는 Upstash Redis 연결 (위 배포 절 참고) |
-| 테스트가 순수 함수 위주다 | `src/lib` 와 서버 지역 필터, 글 삭제 트랜잭션 외에 서버 라우트·React 화면·DB 조회(`communityStore` 의 검색 조건 등)는 테스트가 없다 | 서버 쪽 `buildWhere` 분리 후 테스트, 화면은 컴포넌트 테스트 |
+| 서버 검사가 일부뿐이다 | 화면 검사는 가짜 서버를 쓰고, 서버는 회원 탈퇴·길찾기·장소 풀·문장 입력 라우트와 저장 규칙만 검사한다. 실제 DB 조회(`communityStore` 의 검색 조건 등)는 테스트가 없다 | 서버 쪽 `buildWhere` 분리 후 테스트 |
 | 동선 최적화가 직선거리 기준 | 하루 4~8곳 규모에서는 충분 | 자차 모드는 이미 실측 경로로 보정 |
 
 ---

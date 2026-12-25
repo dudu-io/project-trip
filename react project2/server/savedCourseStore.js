@@ -41,12 +41,29 @@ export async function createSavedCourse(userId, { title, city, dayCount, payload
   return toPublic(row)
 }
 
-export async function renameSavedCourse(userId, id, title) {
+// 저장한 여행의 내용을 바꾼다. 비교와 쓰기를 updateMany 한 번으로 묶어야 두 기기가 동시에
+// 저장해도 한쪽만 통과한다. baseUpdatedAt 이 null 이면 사용자가 덮어쓰기를 고른 것이다.
+export async function updateSavedCourse(userId, id, { payload, baseUpdatedAt }) {
+  const updatedAt = new Date()
   const result = await prisma.savedCourse.updateMany({
-    where: { id, userId },
-    data: { title: title.slice(0, 80) },
+    where: { id, userId, ...(baseUpdatedAt ? { updatedAt: new Date(baseUpdatedAt) } : {}) },
+    data: { payload: JSON.stringify(payload), updatedAt },
   })
-  return result.count > 0
+  if (result.count > 0) return { id, updatedAt: updatedAt.toISOString() }
+
+  const exists = await prisma.savedCourse.count({ where: { id, userId } })
+  const error = new Error(exists ? '다른 기기에서 먼저 고친 내용이 있어요.' : '해당 여행을 찾지 못했어요.')
+  error.status = exists ? 409 : 404
+  throw error
+}
+
+// 이름만 바꿀 때는 updatedAt 을 그대로 둔다. updatedAt 은 "내용이 바뀌었는지"를 비교하는 값이라,
+// 이름을 바꿨다고 올라가면 열어 둔 코스가 다른 기기와 충돌한 것으로 잘못 판단된다.
+// Prisma 의 @updatedAt 은 update 때마다 자동으로 올라가서 SQL 을 직접 쓴다(값은 매개변수로 넘어간다).
+export async function renameSavedCourse(userId, id, title) {
+  const count = await prisma.$executeRaw`
+    UPDATE "SavedCourse" SET "title" = ${title.slice(0, 80)} WHERE "id" = ${id} AND "userId" = ${userId}`
+  return count > 0
 }
 
 export async function deleteSavedCourse(userId, id) {

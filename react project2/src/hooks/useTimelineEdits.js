@@ -99,5 +99,5 @@ export function useTimelineEdits({
     handleTimelineDaysChange(baseDays)
   }, [displayPlaces, currentTimelineDays, editableDaysFromCourse, selectedDay, handleTimelineDaysChange, setManualOrderDays])
 
-  return { handleAddPlace, handleMovePlace, handleRemovePlace }
+  return { editableDaysFromCourse, handleAddPlace, handleMovePlace, handleRemovePlace }
 }
