@@ -18,15 +18,15 @@
 
 import { useMemo, useState } from 'react'
 import { SLOT_LABELS } from '../data/travelOptions.js'
-import { buildCourse, insertManualBySlot } from '../lib/course.js'
+import { buildCourse } from '../lib/course.js'
+import { arrangeDay } from '../lib/dayPlan.js'
 import { placeKindOf } from '../lib/placeKind.js'
-import { formatClock, parseClock, scheduleDay } from '../lib/schedule.js'
+import { formatClock, parseClock } from '../lib/schedule.js'
 import { formatStay } from '../lib/stayTime.js'
 import { feeLabelOf } from '../lib/cost.js'
 import { transitLabelOf } from '../lib/transit.js'
 import { resolveImageUrl } from '../lib/api.js'
 import { addDaysISO, parseDayCount } from '../lib/datetime.js'
-import { optimizeRouteOrderBySlot } from '../lib/geo.js'
 import { useCityPool } from './useCityPool.js'
 import { useTripForecast } from './useTripForecast.js'
 
@@ -104,26 +104,11 @@ export function useCourseBuilder({
     const daysSource = currentTimelineDays.length
       ? currentTimelineDays
       : (course?.days || []).map((day) => day.places)
-    return daysSource.map((dayPlaces, dayIndex) => {
-      const merged = dayPlaces.map((place, index) => ({
-        ...placeByName.get(place.name),
-        ...place,
-        assignedSlot: place.assignedSlot || SLOT_LABELS[Math.min(index, SLOT_LABELS.length - 1)],
-      }))
-      let ordered
-      if (manualOrderDays.has(dayIndex)) {
-        // 사용자가 이 날의 순서를 위/아래 버튼으로 직접 바꿨으면, 거리 최적화를 건너뛰고
-        // 저장된 순서를 그대로 쓴다 — 안 그러면 바로 다음 렌더에서 optimizeRouteOrder 가 되돌려버린다.
-        ordered = merged
-      } else {
-        // 거리 최적화(optimizeRouteOrderBySlot)는 추천 코스 장소만 대상으로 한다. 직접 추가한 장소를
-        // 같이 넣으면 좌표가 가깝다는 이유만으로 시간대 라벨과 무관하게 아무 자리에나 꽂힌다.
-        const recommended = merged.filter((place) => !place.manual)
-        const manual = merged.filter((place) => place.manual)
-        ordered = insertManualBySlot(optimizeRouteOrderBySlot(recommended, courseAnchors), manual)
-      }
-      return scheduleDay(ordered, { dayStartMin, transport })
-    })
+    return daysSource.map((dayPlaces, dayIndex) =>
+      arrangeDay(dayPlaces, {
+        placeByName, anchors: courseAnchors, manualOrder: manualOrderDays.has(dayIndex), dayStartMin, transport,
+      }),
+    )
   }, [currentTimelineDays, course, placeByName, dayStartMin, transport, courseAnchors, manualOrderDays])
   // 지금 보고 있는 날(selectedDay)의 장소들.
   const displayPlaces = useMemo(() => allDaysScheduled[selectedDay] || [], [allDaysScheduled, selectedDay])

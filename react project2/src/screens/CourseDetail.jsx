@@ -40,6 +40,7 @@ export default function CourseDetail({
   onGeocode,
   startAnchor,
   endAnchor,
+  editSlot,
   mapSlot,
   moveLabel,
   transport,
@@ -64,7 +65,7 @@ export default function CourseDetail({
         places={places} routes={routes} selectedIndex={selectedIndex} onPick={pick} onMovePlace={onMovePlace}
         onRemovePlace={onRemovePlace}
         pool={pool} excludeNames={excludeNames} onAddPlace={onAddPlace} onGeocode={onGeocode}
-        startAnchor={startAnchor} endAnchor={endAnchor}
+        startAnchor={startAnchor} endAnchor={endAnchor} editSlot={editSlot}
       />
 
       {/* 데스크톱 폭에서는 지도가 왼쪽, 코스 목록이 오른쪽에 오도록 순서만 뒤집는다

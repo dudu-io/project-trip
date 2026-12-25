@@ -57,6 +57,20 @@ export async function fetchTripIntent(text, { signal } = {}) {
   return data.intent
 }
 
+// 코스 화면에서 한 말("점심을 해산물로 바꿔 줘")을 편집 명령 목록으로 바꿔 받는다 (Gemini, server/courseEdit.js 경유).
+export async function fetchCourseEdits(request, { signal } = {}) {
+  const response = await fetch(`${apiBaseUrl}/api/course-edit`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify(request),
+    signal,
+  })
+  const data = await response.json().catch(() => null)
+  if (!response.ok || !Array.isArray(data?.edits)) throw new Error(data?.message || '말을 알아듣지 못했어요. 직접 바꿔 주세요.')
+  return data.edits
+}
+
 // 여행지 카드 썸네일용 대표 사진 (한국관광공사 TourAPI, server/tourApi.js 경유).
 export async function fetchCityThumbnails(cityNames) {
   const params = new URLSearchParams({ cities: cityNames.join(',') })

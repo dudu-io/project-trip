@@ -56,6 +56,7 @@
 
 **코스 생성**
 - 홈에서 "다음 주 토요일 부모님이랑 경주 1박 2일, 한정식은 꼭"처럼 **한 문장으로 적으면** 여행지·날짜·기간·테마·예산·교통편·꼭 갈 곳을 알아듣고, 칩으로 확인받은 뒤 아직 안 정한 단계부터 이어 간다
+- 완성된 코스도 "점심을 해산물로 바꿔 줘", "둘째 날 하나 빼 줘"처럼 **말로 고친다**. 무엇이 바뀌는지 먼저 보여 주고, 바꾼 뒤에도 한 번에 되돌릴 수 있다
 - 여행지 40곳(대표 10곳 + 지역별 30곳), 테마 5종, 예산 3단계, 교통편 3종 조합
 - 당일 ~ 3박 4일까지 일수별 코스. 날짜가 달라도 같은 장소를 두 번 넣지 않는다
 - "꼭 가고 싶은 곳"을 직접 입력하면 가중치를 크게 줘서 코스에 반드시 포함시킨다
@@ -128,6 +129,12 @@ LLM에게는 **칸 채우기만** 맡기고 코스는 지금처럼 실제 장소
 목록 밖 값·지난 날짜·1년 넘게 뒤 날짜·너무 긴 글은 버리고 빈칸으로 둔다. 빈칸은 그 단계 화면에서 직접 고른다.
 "다음 주 토요일" 같은 말을 풀 수 있게 프롬프트에 한국 기준 오늘 날짜와 요일을 넣고,
 사람이 기다리는 요청이라 재시도는 한 번만 한다. 같은 날 같은 문장은 메모리 캐시로 다시 묻지 않는다.
+
+코스 화면의 말로 고치기([`server/courseEdit.js`](server/courseEdit.js) · [`src/lib/courseEdit.js`](src/lib/courseEdit.js))는
+일을 둘로 나눴다. 지금 코스와 실제 장소 후보에 번호를 붙여 보내면, LLM은 "p2를 c7·c12 중 하나로 바꾸기"처럼
+**번호로만** 답한다. 이름을 쓸 수 없으니 없는 가게를 지어낼 길이 없다. 마지막 선택은 코드가 한다 — 후보를 하나씩
+시간표에 넣어 보고 휴무·영업시간·시간대·도보 거리에 안 맞는 곳을 뺀 뒤 이동시간이 가장 짧은 곳을 쓴다.
+LLM은 거리와 시각 계산을 자주 틀리기 때문이다. 물어보는 사이 사용자가 코스를 직접 고쳤으면 옛 미리보기는 버린다.
 
 ### 4. 외부 API가 하나 죽어도 앱이 죽지 않게
 
@@ -269,8 +276,8 @@ erDiagram
 | 인증 | Supabase Auth | 이메일 + 카카오·구글 OAuth를 직접 구현하지 않고 확보 |
 | LLM | Gemini (`@google/genai`) | 구조화 출력(`responseSchema`) 지원 + 무료 티어 |
 | 린트 | ESLint 10 (flat config) | 현재 경고 0 |
-| 테스트 | Vitest | 코스 생성·시간표·동선 계산·지역 필터·휴무일 해석·일정 검사·사진 압축 계산·회원 탈퇴·문장 입력 조건 거르기·자동 저장 등 262개. 커뮤니티 글 삭제는 가짜 DB로 트랜잭션 묶음을 검사한다. `vite.config.js` 의 Express 플러그인이 딸려 오지 않게 설정을 분리 |
-| 화면 검사 | Playwright | 빌드한 앱을 진짜 크롬에서 눌러 보는 검사 11개 — 조건 선택부터 코스까지, 두 기기 이어서 편집과 충돌, 대중교통 지도. 서버·외부 API는 가짜 응답이라 키가 필요 없다 |
+| 테스트 | Vitest | 코스 생성·시간표·동선 계산·지역 필터·휴무일 해석·일정 검사·사진 압축 계산·회원 탈퇴·문장 입력 조건 거르기·말로 고치기·자동 저장 등 285개. 커뮤니티 글 삭제는 가짜 DB로 트랜잭션 묶음을 검사한다. `vite.config.js` 의 Express 플러그인이 딸려 오지 않게 설정을 분리 |
+| 화면 검사 | Playwright | 빌드한 앱을 진짜 크롬에서 눌러 보는 검사 13개 — 조건 선택부터 코스까지, 말로 고치기, 두 기기 이어서 편집과 충돌, 대중교통 지도. 서버·외부 API는 가짜 응답이라 키가 필요 없다 |
 
 **Tailwind를 전면 도입하지 않은 이유** — 기존 화면은 전부 손으로 쓴 CSS(`src/styles/` 아래 화면별 파일)로 스타일링돼 있었고,
 Tailwind는 나중에 만든 "코스 상세" 화면 하나에만 필요했다. 전역 도입은 기존 화면을 깨뜨리므로
@@ -373,9 +380,10 @@ react project2/
 │  ├─ App.jsx              화면 조립 · 여행 조건 전역 상태 (홈에 필요 없는 화면은 React.lazy 로 나중에 받는다)
 │  ├─ screens/             조건 선택(출발지·날짜·테마·예산·필수방문) · 코스 · 내 여행 · 커뮤니티
 │  ├─ components/          지도 · 홈 · 발자국 애니메이션 · 아이콘
-│  ├─ hooks/               useAuth · useTripPlan · useCourseBuilder · useScreenNavigation · useTimelineEdits · useCityPool · useTripForecast · useCityHighlights
+│  ├─ hooks/               useAuth · useTripPlan · useCourseBuilder · useScreenNavigation · useTimelineEdits · useCourseEdit · useCityPool · useTripForecast · useCityHighlights
 │  ├─ lib/
 │  │  ├─ course.js         조건·맥락 스코어링 + 슬롯 배치  ← 코스 생성의 핵심
+│  │  ├─ courseEdit.js     말로 고친 내용 검사·적용
 │  │  ├─ geo.js            동선 최적화 (최근접이웃 + 2-opt)
 │  │  ├─ schedule.js       체류·이동시간 누적 → 도착 시각
 │  │  ├─ openingHours.js   휴무일·영업시간 판정
@@ -385,12 +393,13 @@ react project2/
 │  └─ data/                여행지 40곳 · 테마·예산·교통 옵션
 ├─ server/
 │  ├─ app.js               Express 앱 조립 + 미들웨어, routes/ 에 도메인별 라우트
-│  ├─ routes/              profile · trips · community · directions · coursePool · tripIntent · misc
+│  ├─ routes/              profile · trips · community · directions · coursePool · tripIntent · courseEdit · misc
 │  ├─ authMiddleware.js    Supabase 액세스 토큰 검증
 │  ├─ placeCache.js        stale-while-revalidate 캐시
-│  ├─ gemini.js            Gemini 클라이언트 · 재시도 (placeEnrich · tripIntent 가 같이 씀)
+│  ├─ gemini.js            Gemini 클라이언트 · 재시도 (placeEnrich · tripIntent · courseEdit 가 같이 씀)
 │  ├─ placeEnrich.js       Gemini 구조화 출력
 │  ├─ tripIntent.js        문장 → 여행 조건 (Gemini + 값 다시 거르기)
+│  ├─ courseEdit.js        말 → 코스 편집 명령 (Gemini + 번호 다시 거르기)
 │  ├─ tourApi.js / kakaoLocal.js / googlePlaces.js / odsay.js / ors.js / weather.js / naverTrend.js
 │  └─ concurrency.js       동시 호출 제한 · fetch 타임아웃
 ├─ prisma/schema.prisma    Profile · SavedCourse · PlaceCache · CoursePost/Review/Like
@@ -416,7 +425,7 @@ react project2/
 | 한계 | 현재 상태 | 계획 |
 |---|---|---|
 | 저장하지 않은 코스는 그 기기에만 있다 | "저장"을 한 번 눌러야 자동 저장과 기기 간 이어보기가 시작된다. 그 전에는 브라우저 로컬 스냅샷으로 새로고침만 견딘다 | 읽기 전용 공유 링크 (ROADMAP 1단계) |
-| 레이트 리밋 공유 저장소가 선택 사항이다 | `/api` 전체 IP당 분당 200회, Gemini 를 쓰는 `/api/course-pool`·`/api/trip-intent` 는 각각 분당 10회. Upstash 환경변수가 없으면 카운터가 메모리라 서버리스 인스턴스마다 따로 센다 | 배포 환경에는 Upstash Redis 연결 (위 배포 절 참고) |
+| 레이트 리밋 공유 저장소가 선택 사항이다 | `/api` 전체 IP당 분당 200회, Gemini 를 쓰는 `/api/course-pool`·`/api/trip-intent`·`/api/course-edit` 는 각각 분당 10회. Upstash 환경변수가 없으면 카운터가 메모리라 서버리스 인스턴스마다 따로 센다 | 배포 환경에는 Upstash Redis 연결 (위 배포 절 참고) |
 | 서버 검사가 일부뿐이다 | 화면 검사는 가짜 서버를 쓰고, 서버는 회원 탈퇴·길찾기·장소 풀·문장 입력 라우트와 저장 규칙만 검사한다. 실제 DB 조회(`communityStore` 의 검색 조건 등)는 테스트가 없다 | 서버 쪽 `buildWhere` 분리 후 테스트 |
 | 동선 최적화가 직선거리 기준 | 하루 4~8곳 규모에서는 충분 | 자차 모드는 이미 실측 경로로 보정 |
 

@@ -8,13 +8,15 @@
 // (원래 App.jsx 안에 있던 JSX 를 그대로 옮겨 왔다.)
 // ─────────────────────────────────────────────────────────────
 
-import { useRef } from 'react'
+import { useMemo, useRef } from 'react'
 import { journeyThemes } from '../data/travelOptions.js'
 import { fetchGeocode } from '../lib/api.js'
 import { addDaysISO, formatShortDate } from '../lib/datetime.js'
 import Icon from '../components/Icon.jsx'
 import KakaoRouteMap from '../components/KakaoRouteMap.jsx'
+import { useCourseEdit } from '../hooks/useCourseEdit.js'
 import CourseDetail from './CourseDetail.jsx'
+import { CourseEditBox } from './course-detail/CourseEditBox.jsx'
 import TripSyncNotice from './course-detail/TripSyncNotice.jsx'
 
 export default function CourseScreen({
@@ -53,7 +55,10 @@ export default function CourseScreen({
   shareLabel,
   mapUrl,
   onRouteReady,
+  editContext,
 }) {
+  const dayDates = useMemo(() => course.days.map((_, d) => addDaysISO(tripStartDate, d)), [course, tripStartDate])
+  const courseEdit = useCourseEdit({ ...editContext, selectedDay, pool, dayDates, transport })
   const mapInstRef = useRef(null)
   // 코스 화면 지도 카드의 확대/축소·처음 위치 버튼 (KakaoRouteMap 이 onMapReady 로 넘겨준 지도 인스턴스를 조작).
   const zoomMap = (delta) => {
@@ -165,6 +170,7 @@ export default function CourseScreen({
               }
             : null
         }
+        editSlot={<CourseEditBox edit={courseEdit} />}
         moveLabel={transport}
         transport={transport}
         onChangeTransport={onChangeTransport}
