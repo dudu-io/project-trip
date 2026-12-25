@@ -21,7 +21,7 @@ import { SLOT_LABELS } from '../data/travelOptions.js'
 import { buildCourse } from '../lib/course.js'
 import { arrangeDay } from '../lib/dayPlan.js'
 import { placeKindOf } from '../lib/placeKind.js'
-import { formatClock, parseClock, scheduleDay } from '../lib/schedule.js'
+import { formatClock, parseClock } from '../lib/schedule.js'
 import { formatStay } from '../lib/stayTime.js'
 import { feeLabelOf } from '../lib/cost.js'
 import { transitLabelOf } from '../lib/transit.js'
@@ -46,6 +46,8 @@ export function useCourseBuilder({
   setCurrentTimelineDays,
   manualOrderDays,
   setManualOrderDays,
+  openedTripSeq,
+  onTimelineReset,
   routeLegs,
 }) {
   const { data: cityData, status: cityPoolStatus, retry: retryCityPool } = useCityPool(cityKey)
@@ -80,44 +82,36 @@ export function useCourseBuilder({
   // 통째로 재마운트하는 방식으로 같은 일을 했다. 여기선 렌더 중에 비교해서 같은 일을 한다 —
   // effect 안에서 setState 하면 렌더가 한 번 더 도는데, 렌더 중에 판단하면 그럴 필요가 없다.)
   const timelineResetKey = `${cityKey}:${journeyTheme || '-'}:${budget || '-'}:${dayCount}`
-  const [lastTimelineResetKey, setLastTimelineResetKey] = useState(timelineResetKey)
-  if (timelineResetKey !== lastTimelineResetKey) {
-    setLastTimelineResetKey(timelineResetKey)
-    setCurrentTimelineDays([])
-    setManualOrderDays(new Set())
+  // 저장한 여행을 열 때도 조건이 바뀌지만, 그때는 편집 결과까지 함께 들어온 것이라 버리면 안 된다.
+  // openedTripSeq 는 저장한 여행을 열 때마다 1씩 오르는 숫자로, 그 경우를 구분한다.
+  const [lastReset, setLastReset] = useState({ key: timelineResetKey, seq: openedTripSeq })
+  if (timelineResetKey !== lastReset.key || openedTripSeq !== lastReset.seq) {
+    setLastReset({ key: timelineResetKey, seq: openedTripSeq })
+    if (openedTripSeq === lastReset.seq) {
+      setCurrentTimelineDays([])
+      setManualOrderDays(new Set())
+      onTimelineReset()
+    }
   }
   const placeByName = useMemo(
     () => new Map((cityData?.pool || []).map((place) => [place.name, place])),
     [cityData],
   )
-  // 모든 날의 방문 목록을 화면에 보이는 순서와 시각으로 정리한다. 타임라인을 편집했으면 그 결과를,
-  // 아니면 추천 코스를 쓴다. (course.days 는 이미 스케줄돼 있지만, 편집된 날도 똑같이 시각이 매겨지도록 다시 돌린다.)
-  const arrangedDays = useMemo(() => {
-    const daysSource = currentTimelineDays.length
-      ? currentTimelineDays
-      : (course?.days || []).map((day) => day.places)
-    return daysSource.map((dayPlaces, d) =>
-      arrangeDay(dayPlaces, {
-        placeByName, anchors: courseAnchors, manualOrder: manualOrderDays.has(d), dayStartMin, transport,
-      }),
-    )
-  }, [currentTimelineDays, course, placeByName, courseAnchors, manualOrderDays, dayStartMin, transport])
-  // 지금 보고 있는 날(selectedDay)의 장소들.
-  const displayPlaces = useMemo(() => arrangedDays[selectedDay] || [], [arrangedDays, selectedDay])
-  // "여행 일정 미리보기" 패널용: 모든 날짜를 한 번에 시각까지 매겨 슬롯별로 묶는다.
+  // 모든 날짜의 일정. 타임라인을 편집했으면 그 결과를, 아니면 추천 코스를 쓴다.
+  // 풀 정보(카테고리·영업시간)와 합치고 순서를 정한 뒤, 하루 시작 시각 기준으로 도착 시각을 매긴다.
+  // 화면·저장·공유가 모두 이 값을 쓰므로 어디서 봐도 순서와 시각이 같다.
   const allDaysScheduled = useMemo(() => {
     const daysSource = currentTimelineDays.length
       ? currentTimelineDays
       : (course?.days || []).map((day) => day.places)
-    return daysSource.map((dayPlaces) => {
-      const merged = dayPlaces.map((place, index) => ({
-        ...placeByName.get(place.name),
-        ...place,
-        assignedSlot: place.assignedSlot || SLOT_LABELS[Math.min(index, SLOT_LABELS.length - 1)],
-      }))
-      return scheduleDay(merged, { dayStartMin, transport })
-    })
-  }, [currentTimelineDays, course, placeByName, dayStartMin, transport])
+    return daysSource.map((dayPlaces, dayIndex) =>
+      arrangeDay(dayPlaces, {
+        placeByName, anchors: courseAnchors, manualOrder: manualOrderDays.has(dayIndex), dayStartMin, transport,
+      }),
+    )
+  }, [currentTimelineDays, course, placeByName, dayStartMin, transport, courseAnchors, manualOrderDays])
+  // 지금 보고 있는 날(selectedDay)의 장소들.
+  const displayPlaces = useMemo(() => allDaysScheduled[selectedDay] || [], [allDaysScheduled, selectedDay])
   // 지금까지 어느 날에든 들어간 장소 이름(추천 코스 + 편집 결과) 전체.
   // "장소 추가" 검색에서 이미 일정에 있는 곳은 후보로 다시 띄우지 않으려고 쓴다.
   const usedPlaceNames = useMemo(
@@ -189,7 +183,6 @@ export function useCourseBuilder({
     dayStartMin,
     course,
     placeByName,
-    arrangedDays,
     displayPlaces,
     allDaysScheduled,
     usedPlaceNames,

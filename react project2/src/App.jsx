@@ -32,10 +32,10 @@
 // ═════════════════════════════════════════════════════════════
 
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
-import { budgets, fixedTransportOf, journeyThemes, SLOT_LABELS } from './data/travelOptions.js'
+import { budgets, fixedTransportOf, journeyThemes } from './data/travelOptions.js'
 import { allDestinations, destinationCatalog, destinationGroups } from './data/destinations.js'
 import { buildCourse } from './lib/course.js'
-import { formatClock, scheduleDay } from './lib/schedule.js'
+import { formatClock } from './lib/schedule.js'
 import { durationLabelFromNights, nightsBetween, todayISO } from './lib/datetime.js'
 import { nextStepForIntent, planDates } from './lib/tripIntent.js'
 import { useAuth } from './hooks/useAuth.js'
@@ -44,6 +44,7 @@ import { useTimelineEdits } from './hooks/useTimelineEdits.js'
 import { useCityHighlights } from './hooks/useCityHighlights.js'
 import { useCityPool } from './hooks/useCityPool.js'
 import { useCourseBuilder } from './hooks/useCourseBuilder.js'
+import { useTripAutosave } from './hooks/useTripAutosave.js'
 import { useTripPlan } from './hooks/useTripPlan.js'
 import { clearTripSession, loadTripSession, saveTripSession } from './lib/tripSession.js'
 import AuthPanel from './components/AuthPanel.jsx'
@@ -57,7 +58,8 @@ import DestinationsScreen from './screens/DestinationsScreen.jsx'
 import OriginScreen from './screens/OriginScreen.jsx'
 import MustVisitScreen from './screens/MustVisitScreen.jsx'
 import ThemeScreen from './screens/ThemeScreen.jsx'
-import { saveTrip } from './lib/tripsApi.js'
+import { listTrips, saveTrip } from './lib/tripsApi.js'
+import { buildTripPayload, readTripEdits, tripPayloadKey } from './lib/savedTrip.js'
 import leftEdgeBg from './assets/left_bg.webp'
 import rightEdgeBg from './assets/right_bg.webp'
 
@@ -102,6 +104,16 @@ const TODAY_THEME_ID = journeyThemes[DAY_SEED % journeyThemes.length].id
 
 // 코스 화면 저장 버튼의 평상시 레이블 (누른 뒤엔 "저장 중…" → "저장됨 ✓" 등으로 잠깐 바뀐다).
 const SAVE_LABEL = '현재 여행 코스 저장'
+// 이미 저장한 여행을 고치는 중일 때의 레이블 (상태 이름은 lib/tripAutosave.js).
+const SYNC_LABELS = {
+  pending: '저장 중…',
+  saving: '저장 중…',
+  saved: '자동 저장됨 ✓',
+  failed: '저장 실패 · 다시 시도',
+  login: '로그인하고 저장',
+  conflict: '저장 멈춤',
+  gone: '새 여행으로 저장',
+}
 
 
 
@@ -154,6 +166,12 @@ function App() {
   // (optimizeRouteOrder)를 건너뛰고 사용자가 정한 순서를 그대로 쓴다 — 안 그러면 위/아래로
   // 옮긴 바로 다음 렌더에서 거리 계산이 다시 원래 순서로 되돌려버린다.
   const [manualOrderDays, setManualOrderDays] = useState(() => new Set(restored?.edits?.manualOrderDays || []))
+  // 지금 보는 코스가 "내 여행"의 어느 것인지. { id, updatedAt, syncedKey } | null(아직 저장 안 함).
+  // 처음 저장하는 요청이 끝나기 전에는 { creating } 만 들어 있다.
+  const [activeTrip, setActiveTrip] = useState(restored?.activeTrip || null)
+  // 저장한 여행을 열 때마다 1씩 오른다 (useCourseBuilder 가 편집 결과를 버리지 않게 하는 신호).
+  const [openedTripSeq, setOpenedTripSeq] = useState(0)
+  const detachTrip = useCallback(() => setActiveTrip(null), [])
   const {
     destination,
     setDestination,
@@ -225,6 +243,7 @@ function App() {
         manualOrderDays: [...manualOrderDays],
       },
       view: { selectedDay, savedName },
+      activeTrip: activeTrip?.id ? activeTrip : null,
     })
   }, [
     screen,
@@ -245,6 +264,7 @@ function App() {
     manualOrderDays,
     selectedDay,
     savedName,
+    activeTrip,
   ])
 
   const {
@@ -309,10 +329,9 @@ function App() {
     cityPoolStatus,
     retryCityPool,
     dayCount,
-    dayStartMin,
     course,
+    dayStartMin,
     placeByName,
-    arrangedDays,
     displayPlaces,
     allDaysScheduled,
     usedPlaceNames,
@@ -334,6 +353,9 @@ function App() {
     setCurrentTimelineDays,
     manualOrderDays,
     setManualOrderDays,
+    openedTripSeq,
+    // 조건이 바뀌어 새 코스가 나왔다. 저장해 둔 여행을 덮어쓰지 않도록 연결을 끊는다.
+    onTimelineReset: detachTrip,
     routeLegs,
   })
   const journeyThemeLabel = (journeyThemes.find((item) => item.id === journeyTheme) || {}).label || ''
@@ -352,6 +374,7 @@ function App() {
   // 안 지우면 예전에 적어 둔 "꼭 가고 싶은 곳"·출발지·숙소가 전혀 다른 여행지에도
   // 그대로 자동 입력된 채 나온다 — 사용자는 이걸 "계속 자동으로 입력돼 있다"고 느낀다.
   const resetTripDraft = () => {
+    detachTrip()
     setMustVisit([])
     setMustVisitInput('')
     setTripOrigin(null)
@@ -463,6 +486,8 @@ function App() {
     setSelectedPlace(0)
     setSelectedDay(0)
     setCurrentTimelineDays([])
+    setManualOrderDays(new Set())
+    detachTrip()
     setSavedName(`${dest} ${themeObj ? themeObj.label : ''} 여행`.replace(/\s+/g, ' ').trim())
     slideTo('mustvisit')
   }
@@ -473,20 +498,9 @@ function App() {
   }
 
   const shareCourse = async () => {
-    const daysForShare = currentTimelineDays.length
-      ? currentTimelineDays
-      : (course?.days || []).map((day) => day.places)
-    const body = daysForShare
+    const body = allDaysScheduled
       .map((dayPlaces, d) => {
-        const timed = scheduleDay(
-          dayPlaces.map((place, index) => ({
-            ...placeByName.get(place.name),
-            ...place,
-            assignedSlot: place.assignedSlot || SLOT_LABELS[Math.min(index, SLOT_LABELS.length - 1)],
-          })),
-          { dayStartMin, transport },
-        )
-        const line = timed.map((place) => `${formatClock(place.arriveMin)} ${place.name}`).join(' → ')
+        const line = dayPlaces.map((place) => `${formatClock(place.arriveMin)} ${place.name}`).join(' → ')
         return `[Day ${d + 1}] ${line}`
       })
       .join('\n')
@@ -501,23 +515,27 @@ function App() {
     }
   }
 
-  // 지금 보고 있는 코스를 "내 여행"에 저장한다. 로그인 안 했으면 로그인 패널을 연다.
-  const saveCourse = async () => {
-    if (!user) {
-      setAuthOpen(true)
-      setSaveState('로그인 필요')
-      setTimeout(() => setSaveState(SAVE_LABEL), 1800)
-      return
-    }
-    const days = (allDaysScheduled.length ? allDaysScheduled : (course?.days || []).map((day) => day.places)).map(
-      (dayPlaces) => dayPlaces.map((place) => ({ name: place.name, assignedSlot: place.assignedSlot || null })),
-    )
-    const payload = {
+  const { editableDaysFromCourse, handleAddPlace, handleMovePlace, handleRemovePlace } = useTimelineEdits({
+    course,
+    displayPlaces,
+    selectedDay,
+    currentTimelineDays,
+    setCurrentTimelineDays,
+    setManualOrderDays,
+  })
+
+  // ── 내 여행에 저장 · 이어서 편집 ─────────────────────────────
+  // 지금 코스를 저장할 모양으로. 장소 풀이 아직 없으면(다시 열고 불러오는 중) null.
+  const draft = useMemo(() => {
+    if (!course) return null
+    const payload = buildTripPayload({
       meta: {
         destination: pickedDestination || destination,
         journeyTheme,
         budget,
         transport,
+        // 테마가 교통편을 정해 둔 경우에도, 다른 테마로 바꿀 때 돌아갈 "사용자가 고른 값"을 남긴다.
+        pickedTransport,
         style,
         tripStartDate,
         tripEndDate,
@@ -527,37 +545,72 @@ function App() {
         // 출발지·숙소도 함께 저장한다. days 에는 들르는 장소만 들어 있어서, 이게 없으면
         // 다시 열었을 때 동선의 시작점·끝점이 사라진다(숙소를 적은 것이 없던 일이 된다).
         // "내 여행"은 본인만 보는 기록이라 주소를 담아도 된다 — 커뮤니티 공유 쪽은
-        // 집 주소가 공개될 수 있어 서버가 공유 글을 저장·응답할 때 뺀다(communityStore.withoutAddresses).
+        // 집 주소가 공개될 수 있어 서버가 공유 글을 저장·응답할 때 뺀다(communityStore.withoutPrivate).
         tripOrigin,
         tripLodging,
       },
-      days,
-    }
+      scheduledDays: allDaysScheduled,
+      timelineDays: currentTimelineDays.length ? currentTimelineDays : editableDaysFromCourse(),
+      manualOrderDays,
+    })
+    return { payload, key: tripPayloadKey(payload) }
+  }, [
+    course, pickedDestination, destination, journeyTheme, budget, transport, pickedTransport, style, tripStartDate,
+    tripEndDate, duration, dayStartTime, mustVisit, tripOrigin, tripLodging, allDaysScheduled, currentTimelineDays,
+    editableDaysFromCourse, manualOrderDays,
+  ])
+  const { saver, syncState } = useTripAutosave({ user, screen, activeTrip, setActiveTrip, draft })
+
+  const flashSaveState = (text) => {
+    setSaveState(text)
+    setTimeout(() => setSaveState(SAVE_LABEL), 1800)
+  }
+
+  // 지금 보고 있는 코스를 "내 여행"에 새로 저장한다. 저장하고 나면 그 뒤로 고치는 것은 자동 저장된다.
+  const createTrip = async () => {
+    if (!draft) return
+    const { payload, key } = draft
+    // 저장한 순간의 일정으로 굳힌다. 안 그러면 날씨 예보나 장소 정보가 바뀔 때
+    // 추천이 다시 계산되면서 저장해 둔 여행까지 따라 바뀐다.
+    setCurrentTimelineDays(payload.edits.timelineDays)
+    // 응답을 기다리는 동안 다른 여행으로 넘어갔으면(표시가 사라졌으면) 결과를 연결하지 않는다.
+    const creating = Symbol('creating')
+    setActiveTrip({ creating })
     setSaveState('저장 중…')
     try {
-      await saveTrip({ title: savedName.trim() || `${cityKey} 여행`, city: cityKey, dayCount, payload })
-      setSaveState('저장됨 ✓')
-      setTimeout(() => setSaveState(SAVE_LABEL), 1800)
+      const trip = await saveTrip({ title: savedName.trim() || `${cityKey} 여행`, city: cityKey, dayCount, payload })
+      saver.track(trip.id, { updatedAt: trip.updatedAt, syncedKey: key })
+      setActiveTrip((prev) =>
+        (prev?.creating === creating ? { id: trip.id, updatedAt: trip.updatedAt, syncedKey: key } : prev))
+      setSaveState(SAVE_LABEL)
     } catch (error) {
-      if (error.status === 401) {
-        setAuthOpen(true)
-        setSaveState('로그인 필요')
-      } else {
-        setSaveState('저장 실패')
-      }
-      setTimeout(() => setSaveState(SAVE_LABEL), 1800)
+      setActiveTrip((prev) => (prev?.creating === creating ? null : prev))
+      if (error.status === 401) setAuthOpen(true)
+      flashSaveState(error.status === 401 ? '로그인 필요' : '저장 실패')
     }
   }
 
-  // "내 여행"에서 저장된 여행을 골라 같은 조건으로 코스를 다시 계획한다.
-  const replanFromSaved = (payload, title) => {
+  // 저장 버튼. 이미 저장한 여행이면 밀린 자동 저장을 바로 보낸다.
+  const saveCourse = () => {
+    if (!user) {
+      setAuthOpen(true)
+      flashSaveState('로그인 필요')
+      return
+    }
+    if (activeTrip?.creating) return
+    if (!activeTrip || syncState === 'gone') createTrip()
+    else if (syncState !== 'conflict') saver.retry(activeTrip.id)
+  }
+
+  // 저장된 여행의 조건과 편집 결과를 코스 화면에 올린다. 다시 계획할 때는 편집 결과가 빈 배열이다.
+  const applySavedTrip = (payload, title, { timelineDays, manualOrderDays: manualDays }) => {
     const meta = payload?.meta || {}
     const dest = meta.destination || ''
     setDestination(dest)
     setPickedDestination(dest)
     setJourneyTheme(meta.journeyTheme || '')
     setBudget(meta.budget || '보통')
-    setTransport(meta.transport || '대중교통')
+    setTransport(meta.pickedTransport || meta.transport || '대중교통')
     setTripStartDate(meta.tripStartDate || todayISO())
     setTripEndDate(meta.tripEndDate || meta.tripStartDate || todayISO())
     setDuration(meta.duration || '당일')
@@ -569,19 +622,38 @@ function App() {
     setTripLodging(meta.tripLodging || null)
     setSelectedPlace(0)
     setSelectedDay(0)
-    setCurrentTimelineDays([])
+    setCurrentTimelineDays(timelineDays)
+    setManualOrderDays(new Set(manualDays))
+    setOpenedTripSeq((seq) => seq + 1)
     setSavedName(title || `${dest} 여행`.trim())
     setScreen('course')
   }
 
-  const { handleAddPlace, handleMovePlace, handleRemovePlace } = useTimelineEdits({
-    course,
-    displayPlaces,
-    selectedDay,
-    currentTimelineDays,
-    setCurrentTimelineDays,
-    setManualOrderDays,
-  })
+  // "내 여행"에서 저장된 여행을 골라 같은 조건으로 코스를 다시 계획한다. 저장본은 그대로 남는다.
+  const replanFromSaved = (payload, title) => {
+    applySavedTrip(payload, title, { timelineDays: [], manualOrderDays: [] })
+    detachTrip()
+  }
+
+  // "내 여행"의 여행을 저장된 그대로 열어 이어서 고친다. 고친 내용은 같은 여행에 자동 저장된다.
+  const continueTrip = (trip) => {
+    applySavedTrip(trip.payload, trip.title, readTripEdits(trip.payload))
+    saver.track(trip.id, { updatedAt: trip.updatedAt })
+    setActiveTrip({ id: trip.id, updatedAt: trip.updatedAt, syncedKey: null })
+  }
+
+  // 다른 기기에서 먼저 고쳤을 때 "최신 내용 불러오기".
+  const loadLatestTrip = async () => {
+    const id = activeTrip?.id
+    try {
+      const latest = (await listTrips()).find((trip) => trip.id === id)
+      if (latest) continueTrip(latest)
+      else saver.overwrite(id) // 그 사이 지워졌다. 서버가 404 를 주면 '지워진 여행' 안내로 바뀐다.
+      return true
+    } catch {
+      return false
+    }
+  }
 
 
   // ── 화면 그리기 ─────────────────────────────────────────────
@@ -785,6 +857,8 @@ function App() {
           leaving={leaving}
           onRequireLogin={() => setAuthOpen(true)}
           onReplan={replanFromSaved}
+          onContinue={continueTrip}
+          onBeforeLoad={saver.flush}
           onShareTrip={(tripId) => { setShareTripId(tripId); setScreen('community') }}
           onBack={() => setScreen('home')}
           onViewFootprintMap={() => setScreen('footprint')}
@@ -810,7 +884,10 @@ function App() {
           onChangeDestination={() => setScreen('destinations')}
           journeyTheme={journeyTheme}
           onChangeTheme={setJourneyTheme}
-          saveState={saveState}
+          saveState={activeTrip?.id ? SYNC_LABELS[user ? syncState : 'login'] : saveState}
+          syncState={activeTrip?.id ? syncState : null}
+          onLoadLatest={loadLatestTrip}
+          onOverwrite={() => saver.overwrite(activeTrip.id)}
           onSave={saveCourse}
           course={course}
           selectedDay={selectedDay}
@@ -842,7 +919,7 @@ function App() {
           mapUrl={mapUrl}
           onRouteReady={handleRouteReady}
           editContext={{
-            arrangedDays,
+            arrangedDays: allDaysScheduled,
             placeByName,
             anchors: courseAnchors,
             manualOrderDays,

@@ -17,6 +17,7 @@ import KakaoRouteMap from '../components/KakaoRouteMap.jsx'
 import { useCourseEdit } from '../hooks/useCourseEdit.js'
 import CourseDetail from './CourseDetail.jsx'
 import { CourseEditBox } from './course-detail/CourseEditBox.jsx'
+import TripSyncNotice from './course-detail/TripSyncNotice.jsx'
 
 export default function CourseScreen({
   destinationLabel,
@@ -24,7 +25,10 @@ export default function CourseScreen({
   journeyTheme,
   onChangeTheme,
   saveState,
+  syncState,
   onSave,
+  onLoadLatest,
+  onOverwrite,
   course,
   selectedDay,
   tripStartDate,
@@ -113,6 +117,8 @@ export default function CourseScreen({
           </div>
         </div>
       </div>
+
+      <TripSyncNotice state={syncState} onLoadLatest={onLoadLatest} onOverwrite={onOverwrite} />
 
       {/* 코스를 짜면서 생긴 안내(휴무로 뺀 곳, 비 오는 날 실내 위주, 위치를 못 찾은 필수 방문 등).
           buildCourse 가 만들어 두기만 하고 화면에 나오지 않던 것을 여기서 보여 준다 —

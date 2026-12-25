@@ -1,7 +1,7 @@
 // ─────────────────────────────────────────────────────────────
 // lib/api.js — 로그인이 필요 없는 백엔드 호출 모음
 //
-// 외부 API 키는 전부 서버에만 있다. 브라우저는 여기 있는 함수로 우리 서버를
+// 외부 API 키는 서버에만 있다(ODsay 웹 키만 예외 — odsayWeb.js). 브라우저는 여기 있는 함수로 우리 서버를
 // 부르고, 서버가 대신 TourAPI·카카오·ODsay·OpenRouteService·OpenWeather 를 호출한다.
 // (로그인이 필요한 호출은 apiClient.js → tripsApi/communityApi/profileApi)
 //
@@ -15,6 +15,8 @@
 // 응답 처리 방식이 전부 같다 — fetch → json → 필요한 필드가 없으면 에러를 던진다.
 // 화면 쪽은 try/catch 한 번으로 "이 기능만 빠진 상태"를 표시하면 된다.
 // ─────────────────────────────────────────────────────────────
+
+import { fetchTransitRouteDirect, odsayWebKey } from './odsayWeb.js'
 
 // 프런트엔드가 쓰는 백엔드 엔드포인트 모음.
 // 비워두면 같은 오리진(/api)으로 요청하고 Vite 프록시가 백엔드로 전달한다.
@@ -158,9 +160,17 @@ export async function fetchCarRoute(routePlaces) {
   return data
 }
 
-// 대중교통 모드일 때 ODsay 대중교통 길찾기(서버 경유)로 실제 지하철/버스 노선을 따라가는 경로를 가져온다.
+// 대중교통 모드일 때 ODsay 대중교통 길찾기로 실제 지하철/버스 노선을 따라가는 경로를 가져온다.
+// 웹 키가 있으면 브라우저에서 바로 부르고, 없거나 실패하면 서버를 거친다 (이유는 odsayWeb.js 참고).
 // sections[i] 가 null 이면 그 구간은 대중교통으로 갈 방법이 없다는 뜻이라, 호출한 쪽에서 직선+추정으로 그린다.
 export async function fetchTransitRoute(routePlaces) {
+  if (odsayWebKey) {
+    try {
+      return await fetchTransitRouteDirect(routePlaces.map((place) => place.location))
+    } catch (error) {
+      console.warn(`[route] ODsay 직접 호출 실패, 서버로 다시 시도: ${error.message}`)
+    }
+  }
   const response = await fetch(`${apiBaseUrl}/api/directions/transit?${routeParams(routePlaces)}`, {
     credentials: 'include',
   })

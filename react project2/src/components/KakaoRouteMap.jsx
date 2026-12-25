@@ -621,7 +621,9 @@ export default function KakaoRouteMap({ course, places, origin, endPoint, transp
         <div className="map-fallback-note">
           {transport === '자차'
             ? '실시간 자동차 경로를 불러오지 못해 장소를 잇는 예상 동선으로 표시했어요.'
-            : '장소를 잇는 예상 동선과 이동 시간이에요. 실제 경로는 카카오맵에서 확인해 주세요.'}
+            : transport === '대중교통'
+              ? '대중교통 노선을 불러오지 못해 장소를 직선으로 이었어요. 이동 시간도 예상값이라, 실제 노선은 카카오맵에서 확인해 주세요.'
+              : '장소를 잇는 예상 동선과 이동 시간이에요. 실제 경로는 카카오맵에서 확인해 주세요.'}
         </div>
       )}
       {mapStatus === 'ready' && stops.length > 1 && (

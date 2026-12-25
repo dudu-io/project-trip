@@ -8,6 +8,7 @@
 import express from 'express'
 import { publicMessage } from '../httpError.js'
 import { mapLimit, timeoutSignal } from '../concurrency.js'
+import { mergeSections } from '../../src/lib/odsayPath.js'
 import { searchTransitPath } from '../odsay.js'
 import { searchWalkPath } from '../ors.js'
 
@@ -124,11 +125,11 @@ router.get('/api/directions/transit', async (req, res) => {
   const points = [origin, ...(waypoints ? waypoints.split('|') : []), destination].map(toPoint)
 
   try {
-    const sections = await mapLimit(points.slice(0, -1), SEGMENT_CONCURRENCY, (from, index) =>
-      searchTransitPath(from, points[index + 1]).catch(() => null),
+    const settled = await mapLimit(points.slice(0, -1), SEGMENT_CONCURRENCY, (from, index) =>
+      searchTransitPath(from, points[index + 1]).then((route) => ({ route }), (error) => ({ error })),
     )
-    const totalMinutes = sections.reduce((sum, section) => sum + (section?.totalMinutes || 0), 0)
-    return res.json({ sections, totalMinutes })
+    // 모든 구간이 실패하면(키가 막힘 등) 오류로 알려서, 화면이 "대중교통 경로"라고 잘못 표시하지 않게 한다.
+    return res.json(mergeSections(settled))
   } catch (error) {
     console.error('[directions/transit]', error)
     return res.status(502).json({ message: publicMessage(error, '대중교통 경로를 가져오지 못했어요.') })

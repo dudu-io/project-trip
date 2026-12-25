@@ -1,7 +1,7 @@
 // ─────────────────────────────────────────────────────────────
 // server/routes/trips.js — 내 여행 (저장한 코스)
 //
-// 로그인 사용자가 저장한 여행 동선 목록. 조회·저장·이름 바꾸기·삭제.
+// 로그인 사용자가 저장한 여행 동선 목록. 조회·저장·내용 수정·이름 바꾸기·삭제.
 // ─────────────────────────────────────────────────────────────
 
 import express from 'express'
@@ -13,6 +13,7 @@ import {
   deleteSavedCourse,
   listSavedCourses,
   renameSavedCourse,
+  updateSavedCourse,
 } from '../savedCourseStore.js'
 
 export const router = express.Router()
@@ -44,6 +45,26 @@ router.post('/api/trips', requireAuth, async (req, res) => {
   try {
     const trip = await createSavedCourse(req.userId, { title: title.trim(), city: city.trim(), dayCount, payload: coursePayload })
     return res.status(201).json({ trip })
+  } catch (error) {
+    return res.status(publicStatus(error)).json({ message: publicMessage(error, '여행을 저장하지 못했어요.') })
+  }
+})
+
+// 저장한 여행의 내용 바꾸기 (코스 화면의 자동 저장).
+// baseUpdatedAt 을 빠뜨린 요청이 조용히 덮어쓰지 않도록, 덮어쓰기는 null 을 직접 보내야만 한다.
+router.put('/api/trips/:id', requireAuth, async (req, res) => {
+  const { payload, baseUpdatedAt } = req.body || {}
+  const coursePayload = parseCoursePayload(payload)
+  if (!coursePayload) {
+    return res.status(400).json({ message: '저장할 일정 정보가 올바르지 않아요.' })
+  }
+  const validBase = typeof baseUpdatedAt === 'string' && !Number.isNaN(Date.parse(baseUpdatedAt))
+  if (baseUpdatedAt !== null && !validBase) {
+    return res.status(400).json({ message: '마지막 저장 시각이 필요해요.' })
+  }
+  try {
+    const trip = await updateSavedCourse(req.userId, req.params.id, { payload: coursePayload, baseUpdatedAt })
+    return res.json({ trip })
   } catch (error) {
     return res.status(publicStatus(error)).json({ message: publicMessage(error, '여행을 저장하지 못했어요.') })
   }
