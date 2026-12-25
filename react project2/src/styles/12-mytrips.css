@@ -178,7 +178,7 @@
   font-weight: 700;
   font-size: 13.5px;
 }
-.mytrips-replan {
+.mytrips-continue {
   border-color: var(--amber-dark) !important;
   background: linear-gradient(180deg, #f4c78d, #e7a765) !important;
   color: #3a2a17;

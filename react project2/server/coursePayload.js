@@ -10,8 +10,13 @@
 import { z } from 'zod'
 
 const placeSchema = z.looseObject({ name: z.string().trim().min(1).max(120) })
+const daysSchema = z.array(z.array(placeSchema).max(30)).min(1).max(30)
 const payloadSchema = z.looseObject({
-  days: z.array(z.array(placeSchema).max(30)).min(1).max(30),
+  days: daysSchema,
+  // "이어서 편집하기"용 편집 상태 (src/lib/savedTrip.js). 예전 저장본과 커뮤니티 글에는 없다.
+  edits: z
+    .looseObject({ timelineDays: daysSchema, manualOrderDays: z.array(z.number().int().min(0).max(29)).max(30) })
+    .optional(),
 })
 
 // 올바르면 payload, 아니면 null.

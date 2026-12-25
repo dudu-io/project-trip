@@ -1,8 +1,9 @@
 // ─────────────────────────────────────────────────────────────
 // screens/MyTripsScreen.jsx — "내 여행" (저장한 코스 목록)
 //
-// 서버에 저장해 둔 코스를 다시 열어 보고, 이름을 바꾸거나 지우고,
-// 같은 조건으로 "다시 계획하기"를 할 수 있다.
+// 서버에 저장해 둔 코스를 다시 열어 보고, 이름을 바꾸거나 지울 수 있다.
+//   이어서 편집하기   저장된 일정 그대로 열어 같은 여행을 고친다 (자동 저장)
+//   다시 계획하기     조건만 가져와 새 코스를 짠다 (저장본은 그대로)
 //
 // 저장된 코스에는 시각이 들어 있지 않다. 장소와 조건만 저장하고, 열어 볼 때마다
 // 저장 당시 조건(출발 시각·교통편)으로 시간표를 다시 계산한다(scheduleFromPayload).
@@ -38,7 +39,7 @@ function scheduleFromPayload(payload) {
   })
 }
 
-export default function MyTripsScreen({ user, onRequireLogin, onReplan, onShareTrip, onBack, onViewFootprintMap, leaving }) {
+export default function MyTripsScreen({ user, onRequireLogin, onReplan, onContinue, onBeforeLoad, onShareTrip, onBack, onViewFootprintMap, leaving }) {
   // trips: null = 아직 안 불러옴(로딩), 배열 = 결과. error 가 있으면 에러 표시.
   const [trips, setTrips] = useState(null)
   const [error, setError] = useState('')
@@ -60,7 +61,9 @@ export default function MyTripsScreen({ user, onRequireLogin, onReplan, onShareT
   useEffect(() => {
     if (!user) return undefined
     let alive = true
-    listTrips()
+    // 방금 고친 코스의 자동 저장이 끝난 뒤에 읽어야 옛 내용이 보이지 않는다.
+    Promise.resolve(onBeforeLoad?.())
+      .then(listTrips)
       .then((list) => {
         if (alive) setTrips(list)
       })
@@ -70,7 +73,7 @@ export default function MyTripsScreen({ user, onRequireLogin, onReplan, onShareT
     return () => {
       alive = false
     }
-  }, [user, reloadKey])
+  }, [user, reloadKey, onBeforeLoad])
 
   const handleDelete = async (id) => {
     if (!window.confirm('이 여행을 삭제할까요?')) return
@@ -104,7 +107,7 @@ export default function MyTripsScreen({ user, onRequireLogin, onReplan, onShareT
       <header className="dest-header">
         <button className="back-button" type="button" onClick={onBack}>← 홈으로</button>
         <h1>내 여행</h1>
-        <p>저장해 둔 여행 동선을 다시 보고, 같은 조건으로 새로 계획할 수 있어요.</p>
+        <p>저장해 둔 여행을 어느 기기에서든 이어서 고치고, 같은 조건으로 새로 계획할 수 있어요.</p>
       </header>
 
       {!user ? (
@@ -182,6 +185,11 @@ export default function MyTripsScreen({ user, onRequireLogin, onReplan, onShareT
                   </div>
 
                   <div className="mytrips-card-actions">
+                    {trip.payload && (
+                      <button type="button" className="mytrips-continue" onClick={() => onContinue(trip)}>
+                        이어서 편집하기
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="mytrips-toggle"
